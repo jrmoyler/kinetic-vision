@@ -389,6 +389,7 @@ function match(cost) {
 }
 function shirt(b, px) {
   let hist = Array(24).fill(0),
+    shades = Array(27).fill(0),
     l = 0;
   for (let j = 0; j < 12; j++)
     for (let i = 0; i < 9; i++) {
@@ -396,10 +397,14 @@ function shirt(b, px) {
         y = clamp(Math.round((b.y - b.h * (0.8 - j * 0.043)) * 360), 0, 359),
         o = 4 * (y * 640 + x);
       let val = (px[o] + px[o + 1] * 2 + px[o + 2]) / 4;
+      // Opponent colours retain jersey hue even when luminance matches.
+      const bucket = d => d < -18 ? 0 : d > 18 ? 2 : 1;
+      shades[9*Math.floor(j/4)+3*bucket(px[o]-px[o+1])+bucket(px[o+2]-px[o+1])] += 1/108;
       l += val;
       hist[Math.floor(val / 32) + 8 * Math.floor(j / 4)] += 1 / 108;
     }
   b.hist = hist;
+  b.shades = shades;
   b.lum = l / 108;
 }
 function record(p, b, t) {
@@ -432,24 +437,33 @@ function associate(tracks, boxes, t, M) {
       });
       if (pos.every(Number.isFinite)) [p.prev.x, p.prev.y] = pos;
     }
+  const crowded = new Set(people.filter(b => people.some(q =>
+    q !== b && Math.abs(q.x-b.x) < .38*(q.w+b.w) &&
+    Math.abs(q.y-b.y) < .35*Math.max(q.h,b.h))));
+  const difference = (u,v) => u && v ?
+    u.reduce((sum,x,i) => sum+Math.abs(x-v[i]),0)/2 : 0;
   let cost = tracks.map((p) =>
     people
       .map((b) => {
         let a = p.prev,
           light = b.lum > 82,
           teamPenalty = light !== (p.team === 0) ? 0.17 : 0;
+        if (!a && b.score < .24) return 3;
         if (!a) return 0.48 + teamPenalty * 1.6 - 0.21 * b.score - 0.26 * b.h;
         let dt = t - a.t,
-          look = b.hist.reduce((s, v, j) => s + Math.abs(v - p.hist[j]), 0) / 2;
+          look = difference(b.hist,p.hist),
+          hue = difference(b.shades,p.shades);
         let dist = Math.hypot(
           a.x + a.vx * Math.min(0.45, dt) - b.x,
           (a.y + a.vy * Math.min(0.45, dt) - b.y) * 0.62,
         );
+        // A weak detection may continue a recent, close match only.
+        if (b.score < .24 && (dt > .32 || dist > .046 || look > .55 || hue > .4)) return 3;
         if (dt < 0.7 && dist > 0.115 + dt * 0.38) return 3;
         if (dt > 1.1)
           return (
             0.24 +
-            0.48 * look +
+            0.38 * look + .17 * hue +
             teamPenalty * 0.8 +
             Math.min(0.17, dist * 0.32) -
             0.14 * b.score
@@ -458,7 +472,7 @@ function associate(tracks, boxes, t, M) {
           a.xy && b.xy ? Math.hypot(a.xy[0] - b.xy[0], a.xy[1] - b.xy[1]) : 0;
         return (
           Math.min(0.49, dist / (0.21 + dt * 0.32)) +
-          0.45 * look +
+          .37 * look + .16 * hue + (b.score < .24 ? .16 : 0) +
           (dt <= .42 ? Motion.mismatch(a,b) : 0) +
           0.09 * Math.abs(Math.log(a.h / b.h)) +
           teamPenalty * 0.48 +
@@ -478,7 +492,12 @@ function associate(tracks, boxes, t, M) {
       vel = (key) =>
         dt < 0.7 ? (0.55 * (b[key] - a[key])) / dt + 0.45 * a["v" + key] : 0;
     p.prev = { ...b, t, vx: vel("x"), vy: vel("y") };
-    p.hist = b.hist.map((v, h) => p.hist?.[h] * 0.86 + v * 0.14 || v);
+    // Keep clean appearance evidence through overlapping boxes.
+    if (!p.hist || (!crowded.has(b) && b.score >= .35)) {
+      const blend = (prev, fresh) => fresh?.map((v,i) => prev ? .86*prev[i]+.14*v : v);
+      p.hist = blend(p.hist,b.hist);
+      p.shades = blend(p.shades,b.shades);
+    }
     record(p, b, t);
   });
 }
@@ -653,7 +672,7 @@ async function infer(px, model, isPose) {
   for (let i = 0; i < 8400; i++) {
     let score = D[4 * 8400 + i],
       ball = !isPose && D[36 * 8400 + i] > 0.066 && D[36 * 8400 + i] > score;
-    if (!ball && score < 0.24) continue;
+    if (!ball && score < (isPose ? .14 : .24)) continue;
     let x = D[i],
       y = D[8400 + i],
       W = D[16800 + i],
@@ -706,6 +725,8 @@ async function scan(extraction = null) {
   }
   if (data.real) return say("Open real footage first.");
   if (!v.videoWidth) return say("Wait for the film to load.");
+  const top = $("topBound").valueAsNumber / 100, bottom = $("bottomBound").valueAsNumber / 100;
+  if (!(top >= 0 && top < bottom && bottom <= 1)) return say("Choose increasing foot bounds between 0 and 100%.");
   v.pause();
   running = true;
   stop = false;
@@ -845,6 +866,7 @@ async function scan(extraction = null) {
         if (pose) B.push(...(await infer(pixels, poser, true)));
       }
       let boxes = suppress(B).filter((b) => {
+        if (!b.ball && (b.y < top || b.y > bottom)) return false;
         if (!b.ball) shirt(b, px);
         if (H) {
           let pos = project(H, b.x, b.y);
@@ -901,6 +923,7 @@ async function scan(extraction = null) {
       delete p.transform;
       delete p.prev;
       delete p.hist;
+      delete p.shades;
     });
     data.players = tracks;
     data.camera = camera;

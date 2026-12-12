@@ -1,3 +1,4 @@
+import {scaleOf,fitChain,aim} from "./lift.mjs";
 import * as T from "three";
 const V = (...a) => new T.Vector3(...a),
   cl = (a, l, h) => Math.max(l, Math.min(a, h));
@@ -74,6 +75,9 @@ function geometry(buf) {
         w = cl((-0.72 - y) / 0.13, 0, 1);
       }
     }
+    if (y > .59 && X < .21) {
+      l=1; r=12; w=cl((y-.59)/.12,0,1);
+    }
     idx.push(l, r, 0, 0);
     weights.push(1 - w, w, 0, 0);
   }
@@ -127,6 +131,7 @@ function athlete(geo, mat) {
       knee = joint(hip, j * 0.04, -0.357, 0.012);
     joint(knee, j * 0.019, -0.36, -0.02);
   }
+  joint(spine,0,.54,0);
   mesh.bind(new T.Skeleton(b));
   mesh.frustumCulled = false;
   mesh.castShadow = true;
@@ -244,6 +249,13 @@ function athlete(geo, mat) {
         }
       }
       b[1].rotation.set(bend, 0.14 * speed * Math.cos(phase), roll);
+      const scale = scaleOf(pose);
+      const torso = mesh.quaternion.clone().multiply(b[1].quaternion);
+      b[12].quaternion.identity();
+      if (scale) {
+        const neck = [0,1].map(k => (pose[5][k]+pose[6][k])/2);
+        aim(b[12],V(0,1,0),[...neck,1],pose[0],scale,torso,.23);
+      }
       let lowest = 0;
       for (let j = 0; j < 2; j++) {
         let s = j ? -1 : 1,
@@ -295,6 +307,17 @@ function athlete(geo, mat) {
         b[i + 2].rotation.set(leg, 0, s * 0.028);
         b[i + 3].rotation.x = knee;
         b[i + 4].rotation.x = -leg - knee;
+        if (scale) {
+          fitChain(b,i,pose,[5+j,7+j,9+j],scale,torso,true);
+          fitChain(b,i+2,pose,[11+j,13+j,15+j],scale,mesh.quaternion,false);
+          const thigh = b[i+2].quaternion;
+          const shin = thigh.clone().multiply(b[i+3].quaternion);
+          b[i+4].quaternion.copy(shin).invert();
+          const ankle = b[i+3].position.clone().applyQuaternion(thigh)
+            .add(b[i+4].position.clone().applyQuaternion(shin));
+          lowest = Math.max(lowest,.094-ankle.y+.146);
+          continue;
+        }
         lowest = Math.max(
           lowest,
           0.094 +

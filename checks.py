@@ -52,3 +52,22 @@ return Motion.angles(pose)[0]===null &&
  new Set([...document.querySelectorAll('[id]')].map(el=>el.id)).size===document.querySelectorAll('[id]').length
 }""")
 check("Motion.cameraAt([{t:0},{t:.1}],.09).t===.1 && Motion.cameraAt([{t:0}],.2)===null")
+check("""()=>{
+ const track=()=>({team:0,k:[],f:[],joints:[]})
+ const tracks=[track(),track()]
+ const box=(x,side,score=.85)=>({x,y:.6,h:.25,w:.08,lum:130,hist:[1],
+    shades:side?[1,0]:[0,1],score})
+ associate(tracks,[box(.4,0),box(.6,1)],0,null)
+ associate(tracks,[box(.46,0),box(.54,1)],.1,null)
+ // Both disappear while crossing. Observations return in reverse order.
+ for(let i=2;i<=7;i++)associate(tracks,[],i/10,null)
+ associate(tracks,[box(.29,1),box(.71,0)],.8,null)
+ if(tracks[0].f.at(-1)[1]!==71||Math.abs(tracks[1].f.at(-1)[1]-29)>1e-6)return false
+ const lone=track()
+ associate([lone],[box(.3,0,.18)],0,null)
+ if(lone.f.length)return false
+ associate([lone],[box(.3,0)],.1,null)
+ associate([lone],[box(.31,0,.18)],.2,null)
+ associate([lone],[box(.78,0,.18)],.3,null)
+ return lone.f.length===2
+}""")
