@@ -89,6 +89,7 @@ function fit(src, dst, threshold, min = 8) {
     H = cv.findHomography(A, B, cv.RANSAC, threshold, mask);
     let count = Array.from(mask.data).reduce((a, b) => a + b, 0);
     if (H.empty() || count < min || count / src.length < 0.44) return null;
+    if (min === 12 && !Motion.distributed(src.filter((_,i) => mask.data[i]))) return null;
     return { H: Array.from(H.data64F).slice(0, 8), count };
   } finally {
     A.delete();
@@ -163,10 +164,14 @@ function align(old, frame, prev) {
       new cv.Size(25, 25),
       3,
     );
+    const back = mat(), good = mat(), residual = mat();
+    cv.calcOpticalFlowPyrLK(frame, old, dest, back, good, residual, new cv.Size(25,25), 3);
     let src = [],
       dst = [];
     for (let i = 0; i < pts.rows; i++)
-      if (status.data[i] && err.data32F[i] < 22) {
+      if (status.data[i] && good.data[i] && err.data32F[i] < 22) {
+        if (Math.hypot(back.data32F[i*2]-pts.data32F[i*2],
+                       back.data32F[i*2+1]-pts.data32F[i*2+1]) > 1.75) continue;
         let [x, y] = dest.data32F.subarray(i * 2, i * 2 + 2);
         if (x < 1 || y < 1 || x >= 639 || y >= 359) continue;
         src.push([x / 640, y / 360]);
@@ -316,7 +321,7 @@ function refineCamera(camera, tracks) {
   for (let row of camera) delete row.step;
 }
 function drawGrid(c, t) {
-  let a = data.camera?.find((q) => Math.abs(q.t - t) < 0.105);
+  let a = Motion.cameraAt(data.camera, t);
   if (!a?.H) return;
   let [A, B, C, D, E, F, G, H] = a.H,
     inv = [
@@ -384,6 +389,7 @@ function match(cost) {
 }
 function shirt(b, px) {
   let hist = Array(24).fill(0),
+    shades = Array(27).fill(0),
     l = 0;
   for (let j = 0; j < 12; j++)
     for (let i = 0; i < 9; i++) {
@@ -391,10 +397,14 @@ function shirt(b, px) {
         y = clamp(Math.round((b.y - b.h * (0.8 - j * 0.043)) * 360), 0, 359),
         o = 4 * (y * 640 + x);
       let val = (px[o] + px[o + 1] * 2 + px[o + 2]) / 4;
+      // Opponent colours retain jersey hue even when luminance matches.
+      const bucket = d => d < -18 ? 0 : d > 18 ? 2 : 1;
+      shades[9*Math.floor(j/4)+3*bucket(px[o]-px[o+1])+bucket(px[o+2]-px[o+1])] += 1/108;
       l += val;
       hist[Math.floor(val / 32) + 8 * Math.floor(j / 4)] += 1 / 108;
     }
   b.hist = hist;
+  b.shades = shades;
   b.lum = l / 108;
 }
 function record(p, b, t) {
@@ -421,35 +431,57 @@ function associate(tracks, boxes, t, M) {
           b * g - a * h,
         ].map((x) => x / (a * e - b * d));
       let pos = project(inv, p.prev.x, p.prev.y);
+      if (p.prev.pose) p.prev.pose = p.prev.pose.map(([x,y,c]) => {
+        const [u,v] = project(inv,x/960,y/540);
+        return [960*u,540*v,c];
+      });
       if (pos.every(Number.isFinite)) [p.prev.x, p.prev.y] = pos;
     }
+  const crowded = new Set(people.filter(b => people.some(q =>
+    q !== b && Math.abs(q.x-b.x) < .38*(q.w+b.w) &&
+    Math.abs(q.y-b.y) < .35*Math.max(q.h,b.h))));
+  const difference = (u,v) => u && v ?
+    u.reduce((sum,x,i) => sum+Math.abs(x-v[i]),0)/2 : 0;
   let cost = tracks.map((p) =>
     people
       .map((b) => {
         let a = p.prev,
           light = b.lum > 82,
           teamPenalty = light !== (p.team === 0) ? 0.17 : 0;
+        if (!a && b.score < .24) return 3;
         if (!a) return 0.48 + teamPenalty * 1.6 - 0.21 * b.score - 0.26 * b.h;
         let dt = t - a.t,
-          look = b.hist.reduce((s, v, j) => s + Math.abs(v - p.hist[j]), 0) / 2;
+          look = difference(b.hist,p.hist),
+          hue = difference(b.shades,p.shades);
         let dist = Math.hypot(
           a.x + a.vx * Math.min(0.45, dt) - b.x,
           (a.y + a.vy * Math.min(0.45, dt) - b.y) * 0.62,
         );
+        // A weak detection may continue a recent, close match only.
+        if (b.score < .24 && (dt > .32 || dist > .046 || look > .55 || hue > .4)) return 3;
         if (dt < 0.7 && dist > 0.115 + dt * 0.38) return 3;
-        if (dt > 1.1)
+        if (dt > 1.1) {
+          // Compare the return against several clean views, not the last
+          // partially hidden shirt. Avoid impossible court displacements.
+          const samples=p.gallery || [];
+          const appearance=Math.min(.38*look+.17*hue,
+            ...samples.map(q=>.38*difference(q.hist,b.hist)+.17*difference(q.shades,b.shades)));
+          if (appearance>.39 || b.score<.35 ||
+              (a.xy && b.xy && Math.hypot(a.xy[0]-b.xy[0],a.xy[1]-b.xy[1])>35*dt+3))return 3;
           return (
             0.24 +
-            0.48 * look +
+            appearance + .06*Math.min(2,Math.abs(Math.log(a.h/b.h))) +
             teamPenalty * 0.8 +
             Math.min(0.17, dist * 0.32) -
             0.14 * b.score
           );
+        }
         let delta =
           a.xy && b.xy ? Math.hypot(a.xy[0] - b.xy[0], a.xy[1] - b.xy[1]) : 0;
         return (
           Math.min(0.49, dist / (0.21 + dt * 0.32)) +
-          0.45 * look +
+          .37 * look + .16 * hue + (b.score < .24 ? .16 : 0) +
+          (dt <= .42 ? Motion.mismatch(a,b) : 0) +
           0.09 * Math.abs(Math.log(a.h / b.h)) +
           teamPenalty * 0.48 +
           0.055 * Math.min(dt, 2) -
@@ -468,7 +500,17 @@ function associate(tracks, boxes, t, M) {
       vel = (key) =>
         dt < 0.7 ? (0.55 * (b[key] - a[key])) / dt + 0.45 * a["v" + key] : 0;
     p.prev = { ...b, t, vx: vel("x"), vy: vel("y") };
-    p.hist = b.hist.map((v, h) => p.hist?.[h] * 0.86 + v * 0.14 || v);
+    if(!crowded.has(b) && b.score>=.55){
+      const gallery=p.gallery??=[];
+      if(!gallery.length || t-gallery.at(-1).t>=.5)gallery.push({t,hist:b.hist,shades:b.shades});
+      if(gallery.length>12)gallery.shift();
+    }
+    // Keep clean appearance evidence through overlapping boxes.
+    if (!p.hist || (!crowded.has(b) && b.score >= .35)) {
+      const blend = (prev, fresh) => fresh?.map((v,i) => prev ? .86*prev[i]+.14*v : v);
+      p.hist = blend(p.hist,b.hist);
+      p.shades = blend(p.shades,b.shades);
+    }
     record(p, b, t);
   });
 }
@@ -592,6 +634,7 @@ function chooseBall(p,boxes,t,px,M){
       b.rank = b.score + (near ? 0.12 : 0) - Math.min(distance, 0.28);
     }
   }
+  for (const b of candidates) if (b.rank && Motion.nearHand(b, boxes)) b.rank += .12;
   let best = candidates
     .filter((b) => b.rank > 0.31)
     .sort((a, b) => b.rank - a.rank)[0];
@@ -613,7 +656,7 @@ function swapIDs() {
     b = ps().find((p) => p.team === a.team && p.n === n);
   if (!b || b === a) return say("Choose a different player on the same team.");
   snap();
-  for (let k of ["f", "k", "joints"]) {
+  for (let k of ["f", "k", "joints", "stereo", "alternate"]) {
     let x = a[k] || [],
       y = b[k] || [];
     a[k] = x
@@ -624,6 +667,7 @@ function swapIDs() {
       .concat(x.filter((q) => q[0] >= time()));
   }
   last = "";
+  delete a.views; delete b.views;
   say("Identities swapped from " + fmt(time()));
 }
 let poser;
@@ -642,7 +686,7 @@ async function infer(px, model, isPose) {
   for (let i = 0; i < 8400; i++) {
     let score = D[4 * 8400 + i],
       ball = !isPose && D[36 * 8400 + i] > 0.066 && D[36 * 8400 + i] > score;
-    if (!ball && score < 0.24) continue;
+    if (!ball && score < (isPose ? .14 : .24)) continue;
     let x = D[i],
       y = D[8400 + i],
       W = D[16800 + i],
@@ -695,6 +739,8 @@ async function scan(extraction = null) {
   }
   if (data.real) return say("Open real footage first.");
   if (!v.videoWidth) return say("Wait for the film to load.");
+  const top = $("topBound").valueAsNumber / 100, bottom = $("bottomBound").valueAsNumber / 100;
+  if (!(top >= 0 && top < bottom && bottom <= 1)) return say("Choose increasing foot bounds between 0 and 100%.");
   v.pause();
   running = true;
   stop = false;
@@ -744,9 +790,10 @@ async function scan(extraction = null) {
         .filter((a) => a.t >= begin - 0.12)
         .sort((a, b) => a.t - b.t),
       previousT = begin - 0.12;
+    const rate = +$("scanRate").value;
     for (let i = 0; !stop && old === data; i++) {
       let f = extraction?.frames[i],
-        t = f ? f.t : begin + i / 5;
+        t = f ? f.t : begin + i / rate;
       if (t >= end || (extraction && !f)) break;
       await new Promise((ok, no) => {
         a.onseeked = ok;
@@ -807,7 +854,7 @@ async function scan(extraction = null) {
       gray = next;
       if (i && pan) H = m && H ? compose(H, m.H) : null;
       let anchor = anchors
-        .filter((a) => a.t > previousT + 0.00001 && a.t <= t + 0.1)
+        .filter((a) => a.t > previousT + 0.00001 && a.t <= t + 0.5 / rate)
         .at(-1);
       let source = H ? (pan ? "motion" : "fixed") : "lost";
       if (pan && anchor) {
@@ -817,7 +864,7 @@ async function scan(extraction = null) {
         H = fromCourt(f.court);
         if (H) source = "landmarks";
       }
-      previousT = t + 0.1;
+      previousT = t + 0.5 / rate;
       camera.push({
         t,
         H: H || null,
@@ -833,6 +880,7 @@ async function scan(extraction = null) {
         if (pose) B.push(...(await infer(pixels, poser, true)));
       }
       let boxes = suppress(B).filter((b) => {
+        if (!b.ball && (b.y < top || b.y > bottom)) return false;
         if (!b.ball) shirt(b, px);
         if (H) {
           let pos = project(H, b.x, b.y);
@@ -889,6 +937,8 @@ async function scan(extraction = null) {
       delete p.transform;
       delete p.prev;
       delete p.hist;
+      delete p.shades;
+      delete p.gallery;
     });
     data.players = tracks;
     data.camera = camera;
@@ -976,4 +1026,77 @@ function addFlight(ball, points) {
   }
   ball.sources.sort((a, b) => a[0] - b[0]);
   ball.f.sort((a, b) => a[0] - b[0]);
+}
+
+$("otherFilm").onchange = async event => {
+  const file=event.target.files[0], first=data, player=sel();
+  event.target.value="";
+  if(!file)return;
+  try {
+    const second=JSON.parse(await file.text());
+    if(first!==data||player!==sel()||running)throw Error("Retry after choosing the player and finishing the scan.");
+    const other=second.players[$("otherSlot").valueAsNumber-1];
+    const centre=id=>$(id).value.split(",").map(s=>s.trim()?Number(s):NaN);
+    if(!player || player.team===2)throw Error("Choose a player first.");
+    const primary=Motion.cameraTrack(first,player,centre("camA"),0);
+    const incoming=Motion.cameraTrack(second,other,centre("camB"),$("sync").valueAsNumber);
+    const distinct=v=>Math.hypot(...v.center.map((x,i)=>x-incoming.center[i]))>.05;
+    if(!distinct(primary))throw Error("Use distinct camera centres.");
+    const prior=(player.views||[]).slice(1).filter(distinct);
+    const apart=v=>Math.hypot(...v.center.map((x,i)=>x-primary.center[i]))>.05;
+    if(!prior.every(apart))throw Error("First centre matches an existing view. Clear views and retry.");
+    const views=[primary,...prior,incoming];
+    if(views.length>6)throw Error("Up to six cameras per player.");
+    if(!views.slice(0,-1).some(v=>Motion.combineViews([v,incoming]).length))
+      throw Error("No calibrated overlap with the new view.");
+    const frames=Motion.combineViews(views);
+    if(!frames.length)throw Error("No usable pairs. Check calibration, player slots and synchronization.");
+    const offset=$("sync").valueAsNumber;
+    const alternate=(other.k||[]).filter(([t,x,y])=>Number.isFinite(t)&&
+      Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=94&&y>=0&&y<=50)
+      .map(([t,x,y])=>[t-offset,x,y]).sort((a,b)=>a[0]-b[0]);
+    snap();
+    player.views=views;
+    incoming.floor=alternate;
+    player.alternate=views.slice(1).flatMap(v=>v.floor||[]).sort((a,b)=>a[0]-b[0]);
+    player.stereo=frames;
+    last="";
+    say(views.length+" cameras, "+frames.length+" paired poses saved for #"+player.n+". Export JSON to retain 3D joints.");
+  } catch(e){say("Pairing failed. "+e.message);}
+};
+
+function nextGap(){
+  const p=sel();
+  if(!p || p.team===2)return say("Select a player first.");
+  const gaps=p.f.filter(([t],i)=>i && t-p.f[i-1][0]>1.1);
+  const row=gaps.find(([t])=>t>time()+.05)||gaps[0];
+  if(!row)return say("No gaps longer than 1.1 seconds in this track.");
+  v.pause(); jump(row[0]);
+  say("Review #"+p.n+" at "+fmt(row[0])+". Use Swap IDs from frame if the returning player has a different slot.");
+}
+
+function exportJoints(){
+  const lines=["seconds,slot,coco_index,length_ft,width_ft,height_ft,max_ray_gap_ft,agreeing_pairs"];
+  ps().forEach((player,i)=>{
+    for(const [t,points] of player.stereo||[])points.forEach((q,j)=>{
+      if(q && [t,...q].every(Number.isFinite))lines.push([t,i+1,j,...q.slice(0,4),q[4]??1].join(","));
+    });
+  });
+  if(lines.length===1)return alert("Pair calibrated camera views in Studio first.");
+  const a=document.createElement("a");
+  a.download="triangulated-joints.csv";
+  a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/csv"}));
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+
+function clearViews(){
+  const p=sel();
+  if(!p?.stereo?.length)return say("Choose a paired player.");
+  snap();
+  delete p.stereo;
+  delete p.views;
+  delete p.alternate;
+  last="";
+  say("Camera pairing cleared. Undo restores it.");
 }

@@ -1,3 +1,5 @@
+import {nearestRow} from "./stereo.mjs";
+import {worldPoint,pointBone,pairedChain,scaleOf,fitChain,aim} from "./lift.mjs";
 import * as T from "three";
 const V = (...a) => new T.Vector3(...a),
   cl = (a, l, h) => Math.max(l, Math.min(a, h));
@@ -74,6 +76,9 @@ function geometry(buf) {
         w = cl((-0.72 - y) / 0.13, 0, 1);
       }
     }
+    if (y > .59 && X < .21) {
+      l=1; r=12; w=cl((y-.59)/.12,0,1);
+    }
     idx.push(l, r, 0, 0);
     weights.push(1 - w, w, 0, 0);
   }
@@ -99,11 +104,14 @@ function jointsAt(samples, t) {
   }
   let a = samples[lo - 1],
     b = samples[lo];
+  if (b?.[0] === t) return b[1];
   if (!a || !b || b[0] - a[0] > 0.32)
     return [a, b].find((q) => q && Math.abs(q[0] - t) < 0.105)?.[1];
   let u = (t - a[0]) / (b[0] - a[0]);
   u = u * u * (3 - 2 * u);
-  return a[1].map((v, j) => v.map((x, k) => x * (1 - u) + b[1][j][k] * u));
+  return a[1].map((v, j) => v.map((x, k) =>
+    k === 2 ? Math.min(x, b[1][j][k]) : x * (1 - u) + b[1][j][k] * u
+  ));
 }
 function athlete(geo, mat) {
   let mesh = new T.SkinnedMesh(geo, mat),
@@ -124,6 +132,7 @@ function athlete(geo, mat) {
       knee = joint(hip, j * 0.04, -0.357, 0.012);
     joint(knee, j * 0.019, -0.36, -0.02);
   }
+  joint(spine,0,.54,0);
   mesh.bind(new T.Skeleton(b));
   mesh.frustumCulled = false;
   mesh.castShadow = true;
@@ -230,7 +239,38 @@ function athlete(geo, mat) {
         pose = jointsAt(p.joints, t);
       let bend = 0.11 + speed * 0.21,
         handling = ball && Math.hypot(x - ball[0], y - ball[1]) < 2.8;
-      b[1].rotation.set(bend, 0.14 * speed * Math.cos(phase), 0);
+      // Resolve observed screen lean into the avatar's local axes.
+      let roll = 0;
+      if (pose && [5,6,11,12].every(i => pose[i][2] > .6)) {
+        const offset = axis => (pose[5][axis]+pose[6][axis]-pose[11][axis]-pose[12][axis])/2;
+        if (offset(1) < -8) {
+          const lean = cl(Math.atan2(offset(0), -offset(1)), -.55, .55);
+          roll = -lean * Math.cos(mesh.rotation.y);
+          bend = cl(.35 * bend + lean * Math.sin(mesh.rotation.y), -.25, .65);
+        }
+      }
+      b[1].rotation.set(bend, 0.14 * speed * Math.cos(phase), roll);
+      const sample=nearestRow(p.stereo||[],t,0);
+      const points=sample && Math.abs(sample[0]-t)<=.105 ?
+        sample[1].map(q=>q && worldPoint(q)) : null;
+      let hips, shoulders;
+      if(points){
+        hips=points[11].clone().lerp(points[12],.5);
+        shoulders=points[5].clone().lerp(points[6],.5);
+        group.position.set(hips.x,0,hips.z);
+        const across=points[5].clone().sub(points[6]);
+        mesh.rotation.y=Math.atan2(-across.z,across.x);
+        b[1].quaternion.identity();
+        pointBone(b[1],V(0,1,0),mesh.quaternion,hips,shoulders);
+      }
+      const scale = scaleOf(pose);
+      const torso = mesh.quaternion.clone().multiply(b[1].quaternion);
+      b[12].quaternion.identity();
+      if (scale) {
+        const neck = [0,1].map(k => (pose[5][k]+pose[6][k])/2);
+        aim(b[12],V(0,1,0),[...neck,1],pose[0],scale,torso,.23);
+      }
+      if(points)pointBone(b[12],V(0,1,0),torso,shoulders,points[0]);
       let lowest = 0;
       for (let j = 0; j < 2; j++) {
         let s = j ? -1 : 1,
@@ -282,6 +322,21 @@ function athlete(geo, mat) {
         b[i + 2].rotation.set(leg, 0, s * 0.028);
         b[i + 3].rotation.x = knee;
         b[i + 4].rotation.x = -leg - knee;
+        if (scale || points) {
+          fitChain(b,i,pose,[5+j,7+j,9+j],scale,torso,true);
+          fitChain(b,i+2,pose,[11+j,13+j,15+j],scale,mesh.quaternion,false);
+          if(points){
+            pairedChain(b,i,points,[5+j,7+j,9+j],torso,true);
+            pairedChain(b,i+2,points,[11+j,13+j,15+j],mesh.quaternion,false);
+          }
+          const thigh = b[i+2].quaternion;
+          const shin = thigh.clone().multiply(b[i+3].quaternion);
+          b[i+4].quaternion.copy(shin).invert();
+          const ankle = b[i+3].position.clone().applyQuaternion(thigh)
+            .add(b[i+4].position.clone().applyQuaternion(shin));
+          lowest = Math.max(lowest,.094-ankle.y+.146);
+          continue;
+        }
         lowest = Math.max(
           lowest,
           0.094 +
@@ -292,7 +347,7 @@ function athlete(geo, mat) {
             0.146,
         );
       }
-      mesh.position.y = lowest * size;
+      mesh.position.y = hips ? Math.max(lowest*size,hips.y+.094*size) : lowest*size;
     },
   };
 }
@@ -471,12 +526,27 @@ function build(canvas, buf, image) {
   let geo = geometry(buf),
     mats = [kit(image, false), kit(image, true)],
     actors = [];
+  const markers=new T.InstancedMesh(new T.SphereGeometry(.085,12,8),
+    new T.MeshBasicMaterial(),170);
+  markers.frustumCulled=false;
+  scene.add(markers);
+  const transform=new T.Matrix4();
   return function (t, people, orb, target, mode, yaw, zoom) {
     let focus = mode === 4 ? target : orb || target,
       fx = focus?.[0] ?? 47,
       fy = focus?.[1] ?? 25;
     actors.forEach((a) => (a.group.visible = false));
-    people.forEach(({ p, a, pre, next, selected, slot }) => {
+    markers.count=0;
+    people.forEach(({ p, a, pre, next, selected, slot, observed }) => {
+      if(observed){
+        for(const point of observed){
+          if(!point || markers.count>=170)continue;
+          const [x,y,z]=point;
+          markers.setMatrixAt(markers.count,transform.makeTranslation(x,z,y));
+          markers.setColorAt(markers.count++,new T.Color(selected?0xbaff62:p.team?0xffa469:0xffffff));
+        }
+        return;
+      }
       let i = slot;
       if (!actors[i]) {
         actors[i] = athlete(geo, mats);
@@ -486,6 +556,8 @@ function build(canvas, buf, image) {
       o.group.visible = true;
       o.move(p, t, a, pre, next, orb, selected, mode, i);
     });
+    markers.instanceMatrix.needsUpdate=true;
+    if(markers.instanceColor)markers.instanceColor.needsUpdate=true;
     ball.visible = !!orb;
     if (orb) {
       ball.position.set(orb[0], orb[2] || 2.2 + 1.6 * Math.sin(14 * t), orb[1]);

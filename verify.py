@@ -12,7 +12,7 @@ with sync_playwright() as a:
  p.on('console',lambda e:print(e.text[:250],flush=True) if e.type=='error' else None)
  p.goto('http://127.0.0.1:'+str(http.server_port)+('/?capture' if sys.argv[1]=='capture.py' else '') if len(sys.argv)<3 else Path(sys.argv[2]).resolve().as_uri(),timeout=90000)
  p.wait_for_function('!!window.drawArena && !!window.cv?.Mat', timeout=60000)
- assert sys.argv[1] in ('checks.py','inference.py','capture.py')
+ assert sys.argv[1] in ('checks.py','inference.py','capture.py','broadcast.py')
  exec(Path(sys.argv[1]).read_text())
 
  assert not errors,errors

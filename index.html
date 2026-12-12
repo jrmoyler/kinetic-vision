@@ -403,7 +403,7 @@
     <i></i>
     <h1>Kinetic <em>Vision</em></h1>
     <button class="push" onclick="save()">Export</button
-    ><button class="primary" onclick="$('file').click()">＋ Open film</button
+    ><button class="primary" onclick="$('file').click()">Open film</button
     ><input hidden type="file" id="file" accept="video/*" />
   </header>
   <main>
@@ -444,6 +444,10 @@
           <button onclick="reset()">Reset</button>
         </div>
       </div>
+      <div class="row" style="padding:6px 12px">
+        <label><input type="checkbox" id="observed"> Triangulated joints only</label>
+        <button onclick="exportJoints()">3D CSV</button>
+      </div>
       <div id="orbit">
         <canvas id="webgl" hidden></canvas
         ><canvas id="sky" width="1200" height="520"></canvas>
@@ -455,7 +459,7 @@
     <section id="editor" class="panel pad" hidden>
       <h3>Tracking studio</h3>
       <p>
-        Auto track replaces the current tracks. Players are sampled at 5 Hz. The
+        Auto track replaces the current tracks. Choose 5 Hz or 10 Hz for players. The
         optional 15 Hz pass searches for arcs above the players. Undo restores
         the prior set. IDs and light/dark teams are provisional. For moving
         footage, pause and pair four floor landmarks with the court map. Add new
@@ -519,17 +523,34 @@
           ><input type="checkbox" checked id="arcs" /> Flight pass · 15
           Hz</label
         ><label><input type="checkbox" id="grid" /> Court overlay</label>
+        <label>Foot position from top (%) <input type="number" id="topBound" min="0" max="99" value="0" style="width:58px"></label>
+        <label>to (%) <input type="number" id="bottomBound" min="1" max="100" value="100" style="width:58px"></label>
+        <label>Scan rate <select id="scanRate"><option value="5">5 Hz</option><option value="10">10 Hz</option></select></label>
       </div>
+      <button onclick="nextGap()">Next long gap</button>
+      <details>
+        <summary>Add camera views for 3D joints</summary>
+        <p>Choose the player under the court map. Use the same court origin for all scans. Add up to five other views. Enter fixed camera centres in feet, in length, width, height order. Offset is the added clock minus the first.</p>
+        <div class="row" style="flex-wrap:wrap">
+          <label>First centre <input id="camA" size="12" placeholder="x,y,height"></label>
+          <label>Added centre <input id="camB" size="12" placeholder="x,y,height"></label>
+          <label>Added roster slot <input id="otherSlot" type="number" min="1" max="10" value="1" style="width:60px"></label>
+          <label>Offset (s) <input id="sync" type="number" step=".001" value="0" style="width:80px"></label>
+          <button onclick="$('otherFilm').click()">Pair project JSON</button>
+          <button onclick="clearViews()">Clear paired views</button>
+          <input id="otherFilm" hidden type="file" accept=".json">
+        </div>
+      </details>
       <p id="msg"></p>
     </section>
     <div id="views" class="grid">
       <section class="panel" id="film">
         <div class="bar">
           <strong
-            ><b>●</b> &nbsp;
+            >
             <span id="camera">Sideline reconstruction</span></strong
           ><label><input id="tags" type="checkbox" checked /> Tags</label
-          ><button onclick="full('film')">⛶</button>
+          ><button onclick="full('film')">Expand</button>
         </div>
         <div class="stage">
           <video
@@ -541,6 +562,13 @@
           ></video
           ><canvas width="960" height="540" id="ink"></canvas>
         </div>
+        <div class="row" id="bodyPanel" style="padding:10px 14px;flex-wrap:wrap" hidden>
+          <label>Body tracking
+            <select id="bodyMode"><option value="focus">Selected</option><option value="all">All players</option><option value="off">Off</option></select>
+          </label>
+          <button onclick="Motion.download(ps())">Body CSV</button>
+          <small id="bodyReadout" style="flex-basis:100%"></small>
+        </div>
         <div class="caption" id="cue"></div>
         <div class="bar mono" id="quality" hidden></div>
       </section>
@@ -548,15 +576,15 @@
         <div class="bar">
           <strong>Court map</strong
           ><label><input id="trail" type="checkbox" checked /> Trails</label
-          ><button onclick="full('floor')">⛶</button>
+          ><button onclick="full('floor')">Expand</button>
         </div>
         <div class="mapbox">
           <canvas width="940" height="500" id="map"></canvas>
         </div>
         <div class="bar">
           <small
-            ><b>● Home</b> &nbsp; ● Away &nbsp;
-            <span style="color: #ff9249">● Ball</span></small
+            ><b> Home</b> &nbsp;  Away &nbsp;
+            <span style="color: #ff9249"> Ball</span></small
           ><select id="player" aria-label="Focus player"></select>
         </div>
       </section>
@@ -578,10 +606,10 @@
         />
       </div>
       <div class="row">
-        <button id="play" class="primary">▶ Play</button
+        <button id="play" class="primary">Play</button
         ><button onclick="jump(time()-5)">−5s</button
-        ><button title="Previous frame" onclick="step(-1)">❮</button
-        ><button title="Next frame" onclick="step(1)">❯</button
+        ><button title="Previous frame" onclick="step(-1)">Prev</button
+        ><button title="Next frame" onclick="step(1)">Next</button
         ><button onclick="jump(time()+5)">+5s</button
         ><span id="clock" class="mono"></span
         ><select class="push" id="rate" aria-label="Speed">
@@ -660,8 +688,8 @@
         : v.pause();
     }
     $("play").onclick = toggle;
-    v.onplay = () => ($("play").textContent = "Ⅱ Pause");
-    v.onpause = () => ($("play").textContent = "▶ Play");
+    v.onplay = () => ($("play").textContent = "Pause");
+    v.onpause = () => ($("play").textContent = "Play");
     $("loop").onclick = () => {
       $("loop").classList.toggle("active", (v.loop = !v.loop));
     };
@@ -700,6 +728,7 @@
           return b;
         }),
       );
+      $("bodyPanel").hidden = !ps().some(p => p.joints?.length);
       let s = $("player"),
         old = s.selectedIndex;
       s.replaceChildren(
@@ -886,23 +915,45 @@
     };
     $("sky").onlostpointercapture = () => (drag = null);
     function sky(t) {
+      const strict=$("observed").checked;
+      if(strict && !window.drawArena){
+        ctx("sky").clearRect(0,0,1200,520);
+        $("motion").textContent="3D review requires WebGL.";
+        return;
+      }
       if (window.drawArena) {
         let people = [],
           orb = null,
           target = null,
-          poses = 0;
+          alternate = 0, paired = 0, poses = 0;
         for (let p of ps()) {
           let a = at(p.k, t);
+          const pair = Motion.nearestRow(p.stereo || [], t, 0);
+          const validPair=pair && Math.abs(pair[0]-t)<=(strict ? .035 : .105);
+          if(strict && !validPair)continue;
+          const backup = Motion.nearestRow(p.alternate || [],t,0);
+          const primary = Motion.nearestRow(p.k,t,0);
+          if (backup && Math.abs(backup[0]-t)<=.105 &&
+              (!primary || Math.abs(primary[0]-t)>.105)) {
+            a = backup.slice(1);
+            alternate++;
+          }
+          if(validPair) {
+            const left=pair[1][11],right=pair[1][12];
+            a=[(left[0]+right[0])/2,(left[1]+right[1])/2];
+          }
           if (!a) continue;
           if (p.team === 2) {
             orb = a;
             continue;
           }
+          if(validPair)paired++;
           if (p === sel()) target = a;
           if (p.joints?.some((q) => Math.abs(q[0] - t) < 0.11)) poses++;
           people.push({
             p,
             a,
+            observed: strict ? pair[1] : null,
             slot: ps().indexOf(p),
             pre: at(p.k, t - 0.11) || a,
             next: at(p.k, t + 0.11) || a,
@@ -910,11 +961,14 @@
           });
         }
         $("motion").textContent = people.length
-          ? poses +
+          ? paired + " paired 3D / " + alternate + " second camera / " + poses +
             " pose samples • " +
             (people.length - poses) +
             " motion estimates"
           : "No court coordinates at this time";
+        if(strict) $("motion").textContent=people.length
+          ? people.reduce((n,q)=>n+q.observed.filter(Boolean).length,0)+" triangulated joints"
+          : "No triangulated joints at this time";
         drawArena(
           t,
           people,
@@ -1190,7 +1244,7 @@
       let quality = $("quality");
       quality.hidden = !data.auto;
       if (data.auto) {
-        let q = data.camera?.find((q) => Math.abs(q.t - t) < 0.104),
+        let q = Motion.cameraAt(data.camera, t),
           b = ps().find((p) => p.team === 2),
           obs = b?.f.some((f) => Math.abs(f[0] - t) < 0.045);
         let flight = b?.sources?.some(
@@ -1211,6 +1265,8 @@
       }
       c.clearRect(0, 0, 960, 540);
       if ($("grid").checked && window.drawGrid) drawGrid(c, t);
+      if (!$("bodyPanel").hidden)
+        Motion.review(c, ps(), sel(), t, $("bodyMode").value, $("bodyReadout"));
       if ($("tags").checked && data.auto) {
         const ball = ps().find((p) => p.team === 2);
         const tail = ball?.sources
@@ -1243,7 +1299,7 @@
               y * 5.4,
               p.team === 2
                 ? p.f.some((q) => Math.abs(q[0] - t) < 0.04)
-                  ? "●"
+                  ? ""
                   : "○"
                 : (data.auto ? (p.team ? "A" : "H") : "") + p.n,
               color(p),
@@ -1283,6 +1339,8 @@
     let last = "";
     function tick() {
       let key = [
+        $("observed").checked,
+        $("bodyMode").value,
         $("grid").checked,
         time(),
         tab,
@@ -1359,6 +1417,10 @@
       p.f = [];
       p.k = [];
       p.joints = [];
+      delete p.stereo;
+      delete p.alternate;
+      delete p.views;
+      $("bodyPanel").hidden = !ps().some(q => q.joints?.length);
       last = "";
       say("Track excluded. Undo restores it.");
     }
@@ -1557,6 +1619,7 @@
     tick();
   </script>
   <script src="ort.wasm.min.js"></script>
+  <script src="motion.min.js"></script>
   <script src="arena.min.js"></script>
   <script src="opencv.js"></script>
   <script src="flight.js"></script>
