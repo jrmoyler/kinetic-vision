@@ -66,3 +66,26 @@ assert.ok(
     .applyQuaternion(parent)
     .distanceTo(end.sub(start).normalize()) < 1e-8,
 );
+
+import { combineViews } from "./stereo.mjs";
+const c = [44, 46, 20];
+const track = (center, times) => ({
+  center,
+  joints: times.map((t) => [t, xyz.map((q) => project(center, q))]),
+  camera: times.map((t) => ({ t, H })),
+});
+const multi = combineViews([
+  track(a, [0, 5]),
+  track(b, [0, 2, 5]),
+  track(c, [0, 2, 5]),
+]);
+assert.deepEqual(
+  multi.map((q) => q[0]),
+  [0, 2, 5],
+);
+assert.equal(multi[1][1][5][4], 1);
+assert.equal(multi[0][1][5][4], 3);
+assert.equal(
+  combineViews([track(a, [0]), track(b, [2]), track(c, [5])]).length,
+  0,
+);

@@ -526,12 +526,27 @@ function build(canvas, buf, image) {
   let geo = geometry(buf),
     mats = [kit(image, false), kit(image, true)],
     actors = [];
+  const markers=new T.InstancedMesh(new T.SphereGeometry(.085,12,8),
+    new T.MeshBasicMaterial(),170);
+  markers.frustumCulled=false;
+  scene.add(markers);
+  const transform=new T.Matrix4();
   return function (t, people, orb, target, mode, yaw, zoom) {
     let focus = mode === 4 ? target : orb || target,
       fx = focus?.[0] ?? 47,
       fy = focus?.[1] ?? 25;
     actors.forEach((a) => (a.group.visible = false));
-    people.forEach(({ p, a, pre, next, selected, slot }) => {
+    markers.count=0;
+    people.forEach(({ p, a, pre, next, selected, slot, observed }) => {
+      if(observed){
+        for(const point of observed){
+          if(!point || markers.count>=170)continue;
+          const [x,y,z]=point;
+          markers.setMatrixAt(markers.count,transform.makeTranslation(x,z,y));
+          markers.setColorAt(markers.count++,new T.Color(selected?0xbaff62:p.team?0xffa469:0xffffff));
+        }
+        return;
+      }
       let i = slot;
       if (!actors[i]) {
         actors[i] = athlete(geo, mats);
@@ -541,6 +556,8 @@ function build(canvas, buf, image) {
       o.group.visible = true;
       o.move(p, t, a, pre, next, orb, selected, mode, i);
     });
+    markers.instanceMatrix.needsUpdate=true;
+    if(markers.instanceColor)markers.instanceColor.needsUpdate=true;
     ball.visible = !!orb;
     if (orb) {
       ball.position.set(orb[0], orb[2] || 2.2 + 1.6 * Math.sin(14 * t), orb[1]);

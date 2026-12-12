@@ -667,6 +667,7 @@ function swapIDs() {
       .concat(x.filter((q) => q[0] >= time()));
   }
   last = "";
+  delete a.views; delete b.views;
   say("Identities swapped from " + fmt(time()));
 }
 let poser;
@@ -1036,17 +1037,31 @@ $("otherFilm").onchange = async event => {
     if(first!==data||player!==sel()||running)throw Error("Retry after choosing the player and finishing the scan.");
     const other=second.players[$("otherSlot").valueAsNumber-1];
     const centre=id=>$(id).value.split(",").map(s=>s.trim()?Number(s):NaN);
-    const frames=Motion.reconstruct(first,second,player,other,centre("camA"),centre("camB"),$("sync").valueAsNumber);
+    if(!player || player.team===2)throw Error("Choose a player first.");
+    const primary=Motion.cameraTrack(first,player,centre("camA"),0);
+    const incoming=Motion.cameraTrack(second,other,centre("camB"),$("sync").valueAsNumber);
+    const distinct=v=>Math.hypot(...v.center.map((x,i)=>x-incoming.center[i]))>.05;
+    if(!distinct(primary))throw Error("Use distinct camera centres.");
+    const prior=(player.views||[]).slice(1).filter(distinct);
+    const apart=v=>Math.hypot(...v.center.map((x,i)=>x-primary.center[i]))>.05;
+    if(!prior.every(apart))throw Error("First centre matches an existing view. Clear views and retry.");
+    const views=[primary,...prior,incoming];
+    if(views.length>6)throw Error("Up to six cameras per player.");
+    if(!views.slice(0,-1).some(v=>Motion.combineViews([v,incoming]).length))
+      throw Error("No calibrated overlap with the new view.");
+    const frames=Motion.combineViews(views);
     if(!frames.length)throw Error("No usable pairs. Check calibration, player slots and synchronization.");
     const offset=$("sync").valueAsNumber;
     const alternate=(other.k||[]).filter(([t,x,y])=>Number.isFinite(t)&&
       Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=94&&y>=0&&y<=50)
       .map(([t,x,y])=>[t-offset,x,y]).sort((a,b)=>a[0]-b[0]);
     snap();
-    player.alternate=alternate;
+    player.views=views;
+    incoming.floor=alternate;
+    player.alternate=views.slice(1).flatMap(v=>v.floor||[]).sort((a,b)=>a[0]-b[0]);
     player.stereo=frames;
     last="";
-    say(frames.length+" paired poses saved for #"+player.n+". Export JSON to retain 3D joints.");
+    say(views.length+" cameras, "+frames.length+" paired poses saved for #"+player.n+". Export JSON to retain 3D joints.");
   } catch(e){say("Pairing failed. "+e.message);}
 };
 
@@ -1058,4 +1073,30 @@ function nextGap(){
   if(!row)return say("No gaps longer than 1.1 seconds in this track.");
   v.pause(); jump(row[0]);
   say("Review #"+p.n+" at "+fmt(row[0])+". Use Swap IDs from frame if the returning player has a different slot.");
+}
+
+function exportJoints(){
+  const lines=["seconds,slot,coco_index,length_ft,width_ft,height_ft,max_ray_gap_ft,agreeing_pairs"];
+  ps().forEach((player,i)=>{
+    for(const [t,points] of player.stereo||[])points.forEach((q,j)=>{
+      if(q && [t,...q].every(Number.isFinite))lines.push([t,i+1,j,...q.slice(0,4),q[4]??1].join(","));
+    });
+  });
+  if(lines.length===1)return alert("Pair calibrated camera views in Studio first.");
+  const a=document.createElement("a");
+  a.download="triangulated-joints.csv";
+  a.href=URL.createObjectURL(new Blob([lines.join("\n")],{type:"text/csv"}));
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+
+function clearViews(){
+  const p=sel();
+  if(!p?.stereo?.length)return say("Choose a paired player.");
+  snap();
+  delete p.stereo;
+  delete p.views;
+  delete p.alternate;
+  last="";
+  say("Camera pairing cleared. Undo restores it.");
 }

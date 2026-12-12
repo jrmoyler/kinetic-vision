@@ -99,4 +99,9 @@ p.set_input_files('#otherFilm',dict(name="second.json",mimeType="application/jso
 p.wait_for_function("sel().stereo?.length===1",timeout=5000)
 check("()=>{sky(1);return $('motion').textContent.includes('1 paired 3D')}")
 check("()=>{sky(3);return $('motion').textContent.includes('1 second camera')}")
+check("()=>{$('observed').checked=true;sky(1);return $('motion').textContent.includes('17 triangulated joints')}")
+check("()=>{sky(3);return $('motion').textContent.startsWith('No triangulated')}")
+with p.expect_download() as exported:
+ p.evaluate("exportJoints()")
+assert len(exported.value.path().read_text().splitlines())==18
 check("()=>{undo();return !sel().stereo && !sel().alternate}")

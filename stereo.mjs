@@ -102,3 +102,76 @@ export function reconstruct(first, second, p, q, a, b, offset) {
   }
   return result;
 }
+
+// Store only the selected track and the transforms needed to repeat pairing.
+export function cameraTrack(project, player, center, offset) {
+  if (
+    !Number.isFinite(offset) ||
+    !player?.joints?.length ||
+    center.length !== 3 ||
+    !center.every(Number.isFinite) ||
+    center[2] <= 0
+  )
+    throw Error("Check player, camera position and time offset.");
+  const camera = [],
+    joints = [];
+  for (const [stamp, pose] of player.joints) {
+    const t = stamp - offset,
+      H = mapping(project, stamp);
+    if (
+      !Number.isFinite(t) ||
+      !Array.isArray(H) ||
+      H.length !== 8 ||
+      !H.every(Number.isFinite) ||
+      pose.length !== 17
+    )
+      continue;
+    camera.push({ t, H });
+    joints.push([t, pose]);
+  }
+  if (!joints.length)
+    throw Error("No calibrated pose samples for this camera.");
+  return { camera, joints, center };
+}
+
+function consensus(points) {
+  const candidates = points.filter(Boolean);
+  if (!candidates.length) return null;
+  // Prefer agreement among pair solutions over a single small ray residual.
+  const groups = candidates.map((p) =>
+    candidates.filter(
+      (q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= 0.5,
+    ),
+  );
+  groups.sort((a, b) => b.length - a.length || a[0][3] - b[0][3]);
+  const cluster = groups[0];
+  if (candidates.length > 1 && cluster.length === 1) return null;
+  const mean = [0, 1, 2].map(
+    (i) => cluster.reduce((sum, p) => sum + p[i], 0) / cluster.length,
+  );
+  return [...mean, Math.max(...cluster.map((p) => p[3])), cluster.length];
+}
+
+export function combineViews(views) {
+  const samples = [];
+  for (let i = 0; i < views.length; i++)
+    for (let j = i + 1; j < views.length; j++) {
+      const a = views[i],
+        b = views[j];
+      const frames = reconstruct(a, b, a, b, a.center, b.center, 0);
+      for (const [t, points] of frames) samples.push({ t, points });
+    }
+  samples.sort((a, b) => a.t - b.t);
+  const result = [];
+  for (let i = 0; i < samples.length;) {
+    const t = samples[i].t,
+      group = [];
+    while (i < samples.length && samples[i].t - t <= 0.035)
+      group.push(samples[i++]);
+    const points = Array.from({ length: 17 }, (_, k) =>
+      consensus(group.map((q) => q.points[k])),
+    );
+    if ([5, 6, 11, 12].every((k) => points[k])) result.push([t, points]);
+  }
+  return result;
+}
