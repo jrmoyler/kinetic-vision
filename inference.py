@@ -1,0 +1,16 @@
+p.set_input_files("#file","sideline.mp4")
+p.wait_for_function("v.readyState>=2 && !data.real")
+p.evaluate("view(4);data.H=[94,0,0,0,50,0,0,0]")
+p.click('#scan')
+p.wait_for_function("!running",timeout=180000)
+print(p.inner_text('#msg'),flush=True)
+assert p.evaluate('data.auto&&data.camera.length===10&&ps().some(q=>q.joints.length)')
+print(p.evaluate("ps().map(q=>[q.f.length,q.joints.length,q.k.length])"),flush=True)
+truth=json.load(open('projection.json'))
+candidates=p.evaluate("ps().at(-1).f")
+residuals=[((9.6*(x-truth[round(t*25)][-1][0]))**2+(5.4*(y-truth[round(t*25)][-1][1]))**2)**.5 for t,x,y,*rest in candidates]
+print("Ball center errors in pixels on generated clip",residuals)
+assert len(residuals)>=3 and sum(d<12 for d in residuals)>=3
+p.evaluate("view(1);jump(.4)")
+p.wait_for_timeout(900)
+p.locator('#orbit').screenshot(path='Smoke.png')

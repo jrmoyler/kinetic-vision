@@ -1,0 +1,1564 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Kinetic Vision 3 • Film room</title>
+  <style>
+    @font-face {
+      font-family: Sport;
+      src: url(sport.ttf);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #080a09;
+      color: #f3f6f2;
+      font: 14px Arial;
+      margin: 0;
+      --g: #60f44b;
+      --b: #28312b;
+      color-scheme: dark;
+    }
+    main,
+    header {
+      max-width: 1480px;
+      margin: auto;
+      padding: 0 4vw;
+    }
+    header,
+    .bar,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    header {
+      height: 76px;
+      border-bottom: 1px solid var(--b);
+    }
+    h1,
+    h2,
+    h3 {
+      font: italic 32px Sport;
+      margin: 0;
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    h2 {
+      font-size: clamp(32px, 4vw, 58px);
+    }
+    h3 {
+      font-size: 24px;
+    }
+    em,
+    b {
+      color: var(--g);
+    }
+    i {
+      display: inline-block;
+      transform: skew(-18deg);
+      background: var(--g);
+      width: 8px;
+      height: 26px;
+      box-shadow:
+        11px 0 #36ac32,
+        22px 0 #1d6021;
+      margin-right: 20px;
+    }
+    small,
+    .mono,
+    label {
+      font: bold 11px monospace;
+      color: #9aa69f;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    button,
+    select,
+    input {
+      background: #191f1b;
+      border: 1px solid #303a32;
+      border-radius: 6px;
+      padding: 10px;
+      color: white;
+      font: bold 13px Arial;
+      min-width: 0;
+      max-width: 100%;
+      cursor: pointer;
+      accent-color: var(--g);
+    }
+    button:hover,
+    select:hover,
+    .active {
+      color: var(--g);
+      border-color: var(--g);
+    }
+    .primary {
+      background: var(--g);
+      color: #041006;
+      border: 0;
+      padding: 11px 17px;
+    }
+    .primary:hover {
+      color: black;
+      background: #adff9c;
+    }
+    .push {
+      margin-left: auto;
+    }
+    .hero {
+      margin: 25px 0 18px;
+    }
+    .hero small {
+      display: block;
+      margin-bottom: 7px;
+    }
+    nav {
+      gap: 22px;
+      border-bottom: 1px solid var(--b);
+      margin-bottom: 15px;
+    }
+    nav button {
+      border: 0;
+      border-bottom: 3px solid transparent;
+      background: none;
+      border-radius: 0;
+      color: #98a29a;
+      padding: 12px 0;
+      font-size: 15px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 14px;
+    }
+    .panel {
+      background: #101411;
+      border: 1px solid var(--b);
+      border-radius: 10px;
+      overflow: hidden;
+      min-width: 0;
+      margin-bottom: 12px;
+    }
+    .bar,
+    .pad {
+      padding: 13px 16px;
+    }
+    .bar {
+      min-height: 48px;
+      justify-content: space-between;
+    }
+    .stage {
+      position: relative;
+      background: black;
+      aspect-ratio: 16/9;
+    }
+    video,
+    canvas {
+      width: 100%;
+      display: block;
+    }
+    video {
+      height: 100%;
+      position: absolute;
+      object-fit: contain;
+    }
+    #ink {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      touch-action: none;
+    }
+    #map {
+      touch-action: none;
+    }
+    .mapbox {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: radial-gradient(#17271c, #0b100d);
+      flex: 1;
+      padding: 2%;
+    }
+    .flex {
+      display: flex;
+      flex-direction: column;
+    }
+    .caption {
+      padding: 13px 16px;
+      color: #bfc9c2;
+      line-height: 1.55;
+      border-top: 1px solid var(--b);
+    }
+    .caption b {
+      margin-right: 12px;
+    }
+    .timeline {
+      position: relative;
+      margin: 12px 0 8px;
+    }
+    #seek {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+    }
+    #cursor {
+      height: 110%;
+      top: -5%;
+      position: absolute;
+      width: 2px;
+      background: var(--g);
+      pointer-events: none;
+      box-shadow: 0 0 8px #5f6;
+    }
+    #strip {
+      height: 50px;
+      background: #080908;
+    }
+    #events {
+      display: flex;
+      gap: 7px;
+      overflow: auto;
+    }
+    #events button {
+      white-space: nowrap;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      text-align: left;
+    }
+    td,
+    th {
+      padding: 12px 6px;
+      border-bottom: 1px solid var(--b);
+    }
+    th {
+      font-size: 12px;
+      color: #9ca99e;
+    }
+    p {
+      line-height: 1.55;
+      color: #b0bdb4;
+    }
+    .heat {
+      display: grid;
+      gap: 15px;
+      grid-template-columns: 1fr 1fr;
+    }
+    #sky {
+      touch-action: none;
+      cursor: grab;
+    }
+    footer {
+      padding: 8px 0 26px;
+      color: #98a49a;
+      font-size: 12px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .score {
+      border-left: 2px solid var(--g);
+      padding-left: 13px;
+    }
+    .score strong {
+      font: 24px Sport;
+    }
+    #msg {
+      color: var(--g);
+    }
+    @media (max-width: 760px) {
+      .grid,
+      .heat {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      header {
+        height: 62px;
+      }
+      h1 {
+        font-size: 23px;
+      }
+      nav {
+        justify-content: space-between;
+        gap: 0;
+      }
+      nav button {
+        font-size: 13px;
+      }
+      .hero {
+        margin: 15px 0 9px;
+      }
+      .score {
+        display: none;
+      }
+      .bar,
+      .pad,
+      .caption {
+        padding: 9px;
+      }
+      .row {
+        gap: 5px;
+      }
+      button,
+      select {
+        font-size: 12px;
+        padding: 8px;
+      }
+      .primary {
+        padding: 10px;
+      }
+      .panel {
+        margin-bottom: 8px;
+      }
+      main,
+      header {
+        padding: 0 3vw;
+      }
+      .mapbox {
+        padding: 0 6%;
+      }
+      small {
+        font-size: 10px;
+      }
+      #strip {
+        height: 34px;
+      }
+    }
+    #transport {
+      position: relative;
+      bottom: 0;
+      z-index: 3;
+      box-shadow: 0 8px 20px #0009;
+    }
+    #air:not([hidden]) ~ #views {
+      max-width: 730px;
+      margin: auto;
+    }
+    #air:not([hidden]) ~ #views .caption {
+      font-size: 12px;
+    }
+    #air:not([hidden]) ~ #views .bar {
+      padding: 5px;
+    }
+    #air:not([hidden]) ~ #views .bar label {
+      display: none;
+    }
+    @media (max-width: 760px) {
+      #air:not([hidden]) ~ #views {
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      #air:not([hidden]) ~ #views .bar {
+        font-size: 11px;
+      }
+      #air:not([hidden]) ~ #views .bar small {
+        display: none;
+      }
+      #air:not([hidden]) ~ #views .caption {
+        font-size: 10px;
+      }
+      #air:not([hidden]) ~ #views .bar button {
+        padding: 3px;
+      }
+      #transport {
+        bottom: 0;
+      }
+      #transport .row {
+        gap: 4px;
+      }
+      #transport .mono {
+        font-size: 10px;
+      }
+      #air .bar small {
+        display: none;
+      }
+      #air canvas {
+        aspect-ratio: 1200/520;
+      }
+    }
+    #orbit {
+      position: relative;
+      touch-action: none;
+    }
+    #webgl {
+      aspect-ratio: 1440/624;
+      pointer-events: none;
+    }
+    #orbit.ready #sky {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+    }
+  </style>
+  <header>
+    <i></i>
+    <h1>Kinetic <em>Vision</em></h1>
+    <button class="push" onclick="save()">Export</button
+    ><button class="primary" onclick="$('file').click()">＋ Open film</button
+    ><input hidden type="file" id="file" accept="video/*" />
+  </header>
+  <main>
+    <div class="hero row">
+      <div>
+        <small
+          ><b>Kinetic Edge</b> &nbsp; / &nbsp; Basketball &nbsp; / &nbsp; Film
+          room</small
+        >
+        <h2 id="title">Opening possession</h2>
+      </div>
+      <div class="score push">
+        <small id="status">Liga ACB • 25 Hz</small
+        ><strong id="teams">Barcelona / Gran Canaria</strong>
+      </div>
+    </div>
+    <div class="row">
+      <button onclick="acb()">Sideline</button
+      ><button onclick="acb('acb')">Tactical replay</button>
+    </div>
+    <div class="row" id="shots"></div>
+    <nav id="tabs">
+      <button>Replay</button><button>Skycam</button><button>Player stats</button
+      ><button>Heat maps</button><button>Studio</button>
+    </nav>
+    <section id="air" class="panel" hidden>
+      <div class="bar">
+        <select id="angle">
+          <option>Follow play</option>
+          <option>Sideline</option>
+          <option>Baseline</option>
+          <option>Overhead</option>
+          <option>Follow player</option></select
+        ><small>Drag to orbit</small>
+        <div>
+          <button onclick="zoom*=1.15">＋</button>
+          <button onclick="zoom/=1.15">−</button>
+          <button onclick="reset()">Reset</button>
+        </div>
+      </div>
+      <div id="orbit">
+        <canvas id="webgl" hidden></canvas
+        ><canvas id="sky" width="1200" height="520"></canvas>
+      </div>
+      <div class="bar">
+        <small id="gpu">Starting 3D…</small><small id="motion"></small>
+      </div>
+    </section>
+    <section id="editor" class="panel pad" hidden>
+      <h3>Tracking studio</h3>
+      <p>
+        Auto track replaces the current tracks. Players are sampled at 5 Hz. The
+        optional 15 Hz pass searches for arcs above the players. Undo restores
+        the prior set. IDs and light/dark teams are provisional. For moving
+        footage, pause and pair four floor landmarks with the court map. Add new
+        anchors after cuts and during long pans. Tracking stops when image
+        alignment fails. Optional engine JSON adds court proposals and
+        basketball detections.
+      </p>
+      <div class="row">
+        <button id="scan" class="primary" onclick="scan()">Auto track</button
+        ><select id="span">
+          <option value="2">2 seconds</option>
+          <option value="10">10 seconds</option>
+          <option value="0">To end</option></select
+        ><button
+          onclick="v.pause();cal=[];say('Tap film landmark 1 of 4, then its location on the map.')"
+        >
+          Calibrate</button
+        ><button
+          onclick="cal=null;delete data.H;delete data.anchors;say('Calibration cleared')"
+        >
+          Clear calibration
+        </button>
+      </div>
+      <p>
+        Pause on a frame, select a player or ball below and tap the court to
+        place a position. Advance and repeat. Positions interpolate between
+        marks. With Film tag selected, tap the footage to add a matching camera
+        label. Use Arrow on the footage to draw coaching cues.
+      </p>
+      <div class="row">
+        <select id="mode">
+          <option>Film tag</option>
+          <option>Arrow</option></select
+        ><button onclick="csv()">Tracks CSV</button
+        ><button onclick="undo()">Undo</button
+        ><button onclick="mark()">＋ Coaching note</button
+        ><button onclick="rename()">Edit player</button
+        ><button onclick="profile()">Fit avatar</button
+        ><button onclick="exclude()">Exclude track</button
+        ><button onclick="$('json').click()">Load JSON</button
+        ><input type="file" hidden id="json" accept=".json" /><label
+          >FPS
+          <input
+            type="number"
+            id="fps"
+            value="30"
+            min="1"
+            max="240"
+            style="width: 65px"
+        /></label>
+      </div>
+      <div class="row">
+        <button onclick="$('pro').click()">Analyze engine JSON</button
+        ><input id="pro" type="file" accept=".json" hidden /><button
+          onclick="swapIDs()"
+        >
+          Swap IDs from frame</button
+        ><label><input type="checkbox" checked id="pan" /> Follow camera</label
+        ><label><input type="checkbox" checked id="pose" /> Pose pass</label
+        ><label
+          ><input type="checkbox" checked id="arcs" /> Flight pass · 15
+          Hz</label
+        ><label><input type="checkbox" id="grid" /> Court overlay</label>
+      </div>
+      <p id="msg"></p>
+    </section>
+    <div id="views" class="grid">
+      <section class="panel" id="film">
+        <div class="bar">
+          <strong
+            ><b>●</b> &nbsp;
+            <span id="camera">Sideline reconstruction</span></strong
+          ><label><input id="tags" type="checkbox" checked /> Tags</label
+          ><button onclick="full('film')">⛶</button>
+        </div>
+        <div class="stage">
+          <video
+            playsinline
+            muted
+            preload="auto"
+            src="sideline.mp4"
+            id="v"
+          ></video
+          ><canvas width="960" height="540" id="ink"></canvas>
+        </div>
+        <div class="caption" id="cue"></div>
+        <div class="bar mono" id="quality" hidden></div>
+      </section>
+      <section class="panel flex" id="floor">
+        <div class="bar">
+          <strong>Court map</strong
+          ><label><input id="trail" type="checkbox" checked /> Trails</label
+          ><button onclick="full('floor')">⛶</button>
+        </div>
+        <div class="mapbox">
+          <canvas width="940" height="500" id="map"></canvas>
+        </div>
+        <div class="bar">
+          <small
+            ><b>● Home</b> &nbsp; ● Away &nbsp;
+            <span style="color: #ff9249">● Ball</span></small
+          ><select id="player" aria-label="Focus player"></select>
+        </div>
+      </section>
+    </div>
+    <section id="analytics" hidden></section>
+    <section class="panel pad" id="transport">
+      <div id="events"></div>
+      <div class="timeline">
+        <canvas width="1400" height="60" id="strip"></canvas>
+        <div id="cursor"></div>
+        <input
+          id="seek"
+          type="range"
+          aria-label="Replay position"
+          min="0"
+          max="1"
+          step="any"
+          value="0"
+        />
+      </div>
+      <div class="row">
+        <button id="play" class="primary">▶ Play</button
+        ><button onclick="jump(time()-5)">−5s</button
+        ><button title="Previous frame" onclick="step(-1)">❮</button
+        ><button title="Next frame" onclick="step(1)">❯</button
+        ><button onclick="jump(time()+5)">+5s</button
+        ><span id="clock" class="mono"></span
+        ><select class="push" id="rate" aria-label="Speed">
+          <option>0.25×</option>
+          <option>0.5×</option>
+          <option selected>1×</option>
+          <option>1.5×</option>
+          <option>2×</option></select
+        ><button id="loop">Loop</button
+        ><button
+          onclick="v.muted=!v.muted;this.textContent=v.muted?'Unmute':'Mute'"
+        >
+          Unmute
+        </button>
+      </div>
+    </section>
+    <footer id="foot">
+      SkillCorner • Game 188630 • Includes extrapolated positions.
+    </footer>
+    <p>
+      <a
+        style="color: #93a699"
+        href="https://github.com/jrmoyler/kinetic-vision"
+        >Source and credits · AGPL-3.0</a
+      >
+    </p>
+  </main>
+  <script src="samples.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      ctx = (id) => $(id).getContext("2d"),
+      v = $("v"),
+      time = () => v.currentTime,
+      dur = () => v.duration || 11.65,
+      G = "#66fa53",
+      W = "#eef3ef",
+      O = "#ff903c",
+      clamp = (x, a, b) => Math.max(a, Math.min(b, x)),
+      fmt = (t) =>
+        Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
+    let tab = 0,
+      historyList = [],
+      data = structuredClone(GAME);
+    const rows = Array.from({ length: 10 }, () => []);
+    const ps = () => data.players,
+      sel = () => ps()[+$("player").value || 0],
+      color = (p) => [G, W, O][p.team];
+    function at(k, t) {
+      if (!k.length || t < k[0][0] || (data.auto && t > k.at(-1)[0] + 0.32))
+        return null;
+      let lo = 0,
+        hi = k.length;
+      while (lo < hi) {
+        let m = (lo + hi) >> 1;
+        if (k[m][0] <= t) lo = m + 1;
+        else hi = m;
+      }
+      let i = lo === k.length ? -1 : lo,
+        a = k[i < 0 ? k.length - 1 : i - 1],
+        b = k[i] || a,
+        u = (t - a[0]) / (b[0] - a[0] || 1);
+      if (data.auto && b[0] - a[0] > 0.45)
+        return t - a[0] > 0.25 ? null : a.slice(1, 4);
+      return [1, 2, 3].map((j) => (a[j] || 0) * (1 - u) + (b[j] || 0) * u);
+    }
+    function jump(t) {
+      v.currentTime = clamp(t, 0, dur());
+    }
+    function step(d) {
+      v.pause();
+      jump(time() + d / data.fps);
+    }
+    function toggle() {
+      v.paused
+        ? v.play().catch(() => alert("Select a playable video"))
+        : v.pause();
+    }
+    $("play").onclick = toggle;
+    v.onplay = () => ($("play").textContent = "Ⅱ Pause");
+    v.onpause = () => ($("play").textContent = "▶ Play");
+    $("loop").onclick = () => {
+      $("loop").classList.toggle("active", (v.loop = !v.loop));
+    };
+    $("rate").onchange = (e) => (v.playbackRate = parseFloat(e.target.value));
+    $("seek").oninput = (e) => jump(+e.target.value * dur());
+    document.onkeydown = (e) => {
+      if (/INPUT|SELECT|BUTTON/.test(e.target.tagName)) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        toggle();
+      }
+      if (e.key === "ArrowRight") step(1);
+      if (e.key === "ArrowLeft") step(-1);
+    };
+    function full(id) {
+      document.fullscreenElement
+        ? document.exitFullscreen()
+        : $(id).requestFullscreen?.() || v.webkitEnterFullscreen?.();
+    }
+    function ui() {
+      const ball = ps().find((p) => p.team === 2);
+      const jumps = (ball?.sources || []).filter(
+        ([t, src], i, list) =>
+          src === "flight" &&
+          (i === 0 || list[i - 1][1] !== "flight" || t - list[i - 1][0] > 0.4),
+      );
+      $("shots").replaceChildren(
+        ...jumps.map(([t]) => {
+          const b = document.createElement("button");
+          b.textContent = "Flight " + fmt(t);
+          b.onclick = () => {
+            view(0);
+            v.pause();
+            jump(t);
+          };
+          return b;
+        }),
+      );
+      let s = $("player"),
+        old = s.selectedIndex;
+      s.replaceChildren(
+        ...ps().map(
+          (p, i) =>
+            new Option(
+              p.team === 2 ? "Ball" : (p.team ? "Away " : "Home ") + "#" + p.n,
+              i,
+            ),
+        ),
+      );
+      s.selectedIndex = Math.min(s.length - 1, Math.max(0, old));
+      $("events").replaceChildren();
+      data.notes.forEach(([t, n]) => {
+        let b = document.createElement("button");
+        b.textContent = fmt(t) + "  " + n;
+        b.onclick = () => jump(t);
+        $("events").append(b);
+      });
+      $("fps").value = data.fps;
+      $("status").textContent = data.demo
+        ? "Liga ACB • 25 Hz"
+        : "Local film • manual tracks";
+      $("foot").textContent = data.demo
+        ? "Demo • Rendered reconstruction."
+        : "Local session • Export JSON before closing. Reopen this film and load its JSON in Studio to resume.";
+      if (data.real) {
+        $("status").textContent = "ACB • optical tracks";
+        $("foot").textContent =
+          "SkillCorner • Game 188630 • Includes extrapolated positions.";
+      }
+      if (data.auto) $("status").textContent = "Auto • review IDs";
+      if (tab === 2 || tab === 3) stats();
+    }
+    function view(i) {
+      tab = i;
+      [...$("tabs").children].forEach((b, j) =>
+        b.classList.toggle("active", i === j),
+      );
+      $("air").hidden = i !== 1;
+      $("editor").hidden = i !== 4;
+      $("views").hidden = [2, 3].includes(i);
+      $("analytics").hidden = ![2, 3].includes(i);
+      if (i === 2 || i === 3) stats();
+    }
+    [...$("tabs").children].forEach((b, i) => (b.onclick = () => view(i)));
+    function line(c, pts, col, w = 2) {
+      c.beginPath();
+      pts.forEach(([x, y]) => c.lineTo(x, y));
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.stroke();
+    }
+    function dot(c, x, y, r, col) {
+      c.fillStyle = col;
+      c.beginPath();
+      c.arc(x, y, r, 0, 7);
+      c.fill();
+    }
+    function label(c, x, y, n, col, r = 17) {
+      dot(c, x, y, r + 3, "#080d0a");
+      dot(c, x, y, r, col);
+      c.fillStyle = "#061109";
+      c.font = "bold " + r + "px Arial";
+      c.textAlign = "center";
+      c.fillText(n, x, y + r * 0.35);
+    }
+    function court(c, P) {
+      let l = (a) =>
+          line(
+            c,
+            a.map((p) => P(...p)),
+            "#a9cead99",
+            2,
+          ),
+        arc = (x, y, r, a = 0, b = 6.283) =>
+          l(
+            Array.from({ length: 65 }, (_, i) => [
+              x + r * Math.cos(a + ((b - a) * i) / 64),
+              y + r * Math.sin(a + ((b - a) * i) / 64),
+            ]),
+          );
+      l([
+        [0, 0],
+        [94, 0],
+        [94, 50],
+        [0, 50],
+        [0, 0],
+      ]);
+      l([
+        [47, 0],
+        [47, 50],
+      ]);
+      arc(47, 25, 6);
+      for (let x of [0, 94]) {
+        let d = x ? -1 : 1;
+        l([
+          [x, 17],
+          [x + 19 * d, 17],
+          [x + 19 * d, 33],
+          [x, 33],
+        ]);
+        arc(x + 19 * d, 25, 6);
+        arc(x + 5 * d, 25, 23.75, x ? 1.96 : -1.18, x ? 4.32 : 1.18);
+        for (let y of [3, 47])
+          l([
+            [x, y],
+            [x + 14 * d, y],
+          ]);
+        l([
+          [x + 4 * d, 22],
+          [x + 4 * d, 28],
+        ]);
+        arc(x + 5 * d, 25, 0.8);
+      }
+    }
+    function map(t) {
+      let c = ctx("map");
+      c.clearRect(0, 0, 940, 500);
+      c.fillStyle = "#25512c77";
+      for (let x of [0, 750]) c.fillRect(x, 170, 190, 160);
+      court(c, (x, y) => [x * 10, y * 10]);
+      c.fillStyle = "#86b08c";
+      c.font = "italic 38px Sport";
+      c.textAlign = "center";
+      c.fillText("KV", 470, 264);
+      if (!ps().some((p) => p.k.length) && tab !== 4) {
+        c.fillStyle = "#09100eef";
+        c.fillRect(0, 175, 940, 150);
+        c.fillStyle = W;
+        c.font = "bold 27px Arial";
+        c.fillText("No projected court coordinates", 470, 236);
+        c.font = "22px Arial";
+        c.fillText(
+          "Use Studio to map positions or open the ACB replay.",
+          470,
+          280,
+        );
+      }
+      for (let p of ps()) {
+        let a = at(p.k, t);
+        if (!a) continue;
+        let [x, y] = a.map((z) => z * 10);
+        if ($("trail").checked) {
+          let path = [];
+          for (let j = 12; j >= 0; j--) {
+            let b = at(p.k, t - j * 0.1);
+            if (b) {
+              if (
+                p.auto &&
+                path.length &&
+                Math.hypot(
+                  path.at(-1)[0] - 10 * b[0],
+                  path.at(-1)[1] - 10 * b[1],
+                ) > 42
+              )
+                path = [];
+              path.push(b.map((z) => 10 * z));
+            } else path = [];
+          }
+          line(c, path, color(p) + "77", 6);
+        }
+        if (p === sel()) dot(c, x, y, 32, "#5ffa4d66");
+        if (p.team === 2) dot(c, x, y, 12, O);
+        else label(c, x, y, p.n, color(p), 21);
+      }
+    }
+    let yaw = 0,
+      zoom = 1,
+      drag;
+    function reset() {
+      yaw = 0;
+      zoom = 1;
+    }
+    $("angle").onchange = reset;
+    $("sky").onpointerdown = (e) => {
+      drag = [e.clientX, yaw];
+      e.target.setPointerCapture(e.pointerId);
+    };
+    $("sky").onpointermove = (e) => {
+      if (drag) yaw = drag[1] + (e.clientX - drag[0]) * 0.012;
+    };
+    $("sky").onlostpointercapture = () => (drag = null);
+    function sky(t) {
+      if (window.drawArena) {
+        let people = [],
+          orb = null,
+          target = null,
+          poses = 0;
+        for (let p of ps()) {
+          let a = at(p.k, t);
+          if (!a) continue;
+          if (p.team === 2) {
+            orb = a;
+            continue;
+          }
+          if (p === sel()) target = a;
+          if (p.joints?.some((q) => Math.abs(q[0] - t) < 0.11)) poses++;
+          people.push({
+            p,
+            a,
+            slot: ps().indexOf(p),
+            pre: at(p.k, t - 0.11) || a,
+            next: at(p.k, t + 0.11) || a,
+            selected: p === sel(),
+          });
+        }
+        $("motion").textContent = people.length
+          ? poses +
+            " pose samples • " +
+            (people.length - poses) +
+            " motion estimates"
+          : "No court coordinates at this time";
+        drawArena(
+          t,
+          people,
+          orb,
+          target || people[0]?.a,
+          $("angle").selectedIndex,
+          yaw,
+          zoom,
+        );
+        return;
+      }
+
+      let c = ctx("sky"),
+        m = $("angle").selectedIndex,
+        ball = ps().find((p) => p.team === 2),
+        focus = at((m === 4 ? sel() : ball || sel()).k, t) ||
+          at(sel().k, t) || [47, 25],
+        x0 = m === 0 || m === 4 ? clamp(focus[0], 20, 74) : 47,
+        y0 = m === 4 ? focus[1] : 25,
+        A = yaw + [0.34, 0, 1.57, 0, 0.65][m],
+        C = Math.cos(A),
+        S = Math.sin(A),
+        pitch = [0.54, 0.43, 0.37, 1.57, 0.32][m],
+        h = Math.sin(pitch),
+        l = Math.cos(pitch),
+        d = [67, 96, 99, 118, 50][m] / clamp(zoom, 0.5, 2);
+      function P(x, y, z = 0) {
+        let a = (x - x0) * C - (y - y0) * S,
+          b = (x - x0) * S + (y - y0) * C,
+          k = 1050 / Math.max(5, d - b * l - z * h);
+        return [600 + a * k, 263 + (b * h - z * l) * k, k];
+      }
+      function poly(p, col) {
+        c.beginPath();
+        p.forEach((a) => {
+          let [x, y] = P(...a);
+          c.lineTo(x, y);
+        });
+        c.fillStyle = col;
+        c.fill();
+      }
+      c.fillStyle = "#080e0b";
+      c.fillRect(0, 0, 1200, 520);
+      for (let y of [-5, 55]) {
+        if ((y - y0) * C > 0) continue;
+        for (let j = 0; j < 7; j++)
+          poly(
+            [
+              [-5, y, j * 2],
+              [99, y, j * 2],
+              [99, y, j * 2 + 1.8],
+              [-5, y, j * 2 + 1.8],
+            ],
+            j === 5 ? "#57d93c" : "#1b3024",
+          );
+      }
+      for (let j = 0; j < 50; j++)
+        poly(
+          [
+            [0, j],
+            [94, j],
+            [94, j + 1.1],
+            [0, j + 1.1],
+          ],
+          ["#94724e", "#a1815d", "#987958"][j % 3],
+        );
+      for (let x of [0, 75])
+        poly(
+          [
+            [x, 17],
+            [x + 19, 17],
+            [x + 19, 33],
+            [x, 33],
+          ],
+          "#193528",
+        );
+      court(c, P);
+      for (let x of [4, 90]) {
+        poly(
+          [
+            [x, 22, 9],
+            [x, 28, 9],
+            [x, 28, 13],
+            [x, 22, 13],
+          ],
+          "#dcefe988",
+        );
+        line(
+          c,
+          Array.from({ length: 32 }, (_, i) =>
+            P(
+              x + (x === 4 ? 1 : -1) + 0.8 * Math.sin(i * 0.205),
+              25 + 0.8 * Math.cos(i * 0.205),
+              10,
+            ),
+          ),
+          O,
+          3,
+        );
+      }
+      let actors = ps()
+        .map((p) => [p, at(p.k, t)])
+        .filter((a) => a[1])
+        .sort((a, b) => P(...a[1])[1] - P(...b[1])[1]);
+      for (let [p, [x, y, z]] of actors) {
+        let [u, w, k] = P(x, y),
+          col = color(p),
+          a = at(p.k, t - 0.12) || [x, y],
+          motion = Math.min(1, Math.hypot(x - a[0], y - a[1])),
+          s = motion * Math.sin(t * 14 + Number(p.n || 0) || 0),
+          skin = "#bd835b",
+          jer = p.team ? "#ecede7" : "#12201b";
+        c.beginPath();
+        c.ellipse(u, w, k * 1.45, k * 0.52, 0, 0, 7);
+        c.fillStyle = p === sel() ? "#82ff5b88" : "#111a";
+        c.fill();
+        if (p.team === 2) {
+          let [X, Y] = P(x, y, z || 2.4 + 1.2 * Math.sin(t * 14));
+          dot(c, X, Y, k * 0.55, "#57270d");
+          dot(c, X, Y, k * 0.43, O);
+          continue;
+        }
+        let pt = (r, Z, b = 0) => P(x + r * C + b * S, y - r * S + b * C, Z);
+        for (let j of [-1, 1]) {
+          let foot = pt(
+              j * (0.45 + s * 0.55),
+              0.16 + Math.max(0, j * s) * 0.7,
+              j * s,
+            ),
+            knee = pt(j * 0.54, 1.43, j * s * 0.7);
+          line(c, [pt(j * 0.32, 2.9), knee, foot], skin, k * 0.46);
+          line(c, [pt(j * 0.32, 2.9), knee], jer, k * 0.65);
+          line(c, [foot, [foot[0] + k * 0.44, foot[1]]], W, k * 0.3);
+          line(
+            c,
+            [
+              pt(j * 0.76, 4.6),
+              pt(j * 1, 3.7),
+              pt(j * (1 - s * 0.55), 3.4 + j * s * 0.42, -j * s),
+            ],
+            skin,
+            k * 0.37,
+          );
+        }
+        line(c, [pt(0, 2.7), pt(0, 4.5)], jer, k * 1.45);
+        line(c, [pt(-0.7, 3), pt(0.7, 3)], p.team ? "#49544c" : G, k * 0.14);
+        let head = pt(0, 5.58);
+        dot(c, ...head.slice(0, 2), k * 0.49, skin);
+        dot(c, head[0], head[1] - k * 0.26, k * 0.41, "#251b16");
+        let top = pt(0, 7.4);
+        label(c, top[0], top[1], p.n, col, 14);
+      }
+    }
+    function stats() {
+      let out = $("analytics");
+      out.innerHTML =
+        '<div class="panel pad"><h3>' +
+        (tab === 2 ? "Movement report" : "Time on court") +
+        "</h3><p>Full clip • " +
+        (data.real
+          ? "SkillCorner data including extrapolations"
+          : data.demo
+            ? "Illustrative routes including the freeze frame"
+            : "Estimates • excludes gaps over 0.45 s and jumps above 35 ft/s") +
+        ' • 94 × 50 ft reference</p><div id="report"></div></div>';
+      let info = ps()
+        .filter((p) => p.team !== 2 && p.k.length)
+        .map((p) => {
+          let dist = 0,
+            top = 0,
+            sec = 0;
+          for (let i = 1; i < p.k.length; i++) {
+            let [t, x, y] = p.k[i],
+              [t0, a, b] = p.k[i - 1],
+              d = Math.hypot(x - a, y - b);
+            if (t > t0 && (!p.auto || (t - t0 < 0.45 && d / (t - t0) <= 35))) {
+              dist += d;
+              top = Math.max(top, d / (t - t0));
+              sec += t - t0;
+            }
+          }
+          return { p, dist, top, sec };
+        })
+        .sort((a, b) => b.dist - a.dist);
+      if (!info.length) {
+        $("report").textContent =
+          "Add court positions or calibrate and run Auto track in Studio.";
+        return;
+      }
+      if (tab === 2) {
+        $("report").innerHTML =
+          '<table><thead><tr><th>Player</th><th>Feet</th><th>Avg mph</th><th>Peak mph</th><th>Tracked s</th></tr></thead><tbody id="tbody"></tbody></table>';
+        for (let { p, dist, top, sec } of info) {
+          let tr = $("tbody").insertRow(),
+            b = document.createElement("button");
+          b.textContent = (p.team ? "Away" : "Home") + " #" + p.n;
+          b.onclick = () => {
+            $("player").value = ps().indexOf(p);
+            view(1);
+            $("angle").selectedIndex = 4;
+            jump(p.k[0][0]);
+          };
+          tr.insertCell().append(b);
+          for (let n of [dist, (dist / (sec || 1)) * 0.682, top * 0.682, sec])
+            tr.insertCell().textContent = n.toFixed(1);
+        }
+      } else {
+        $("report").className = "heat";
+        for (let { p, sec } of info) {
+          let box = document.createElement("div"),
+            can = document.createElement("canvas");
+          can.width = 564;
+          can.height = 300;
+          box.className = "panel pad";
+          box.textContent =
+            (p.team ? "Away" : "Home") +
+            " #" +
+            p.n +
+            "   •   " +
+            sec.toFixed(1) +
+            " s";
+          box.append(can);
+          $("report").append(box);
+          let c = can.getContext("2d"),
+            grid = new Float32Array(188 * 100),
+            max = 0;
+          for (
+            let t = p.k[0][0];
+            t <= p.k.at(-1)[0];
+            t += Math.max(0.08, (p.k.at(-1)[0] - p.k[0][0]) / 2000)
+          ) {
+            let point = at(p.k, t);
+            if (!point) continue;
+            let [x, y] = point;
+            x *= 2;
+            y *= 2;
+            for (
+              let j = Math.max(0, Math.floor(y) - 16);
+              j < Math.min(100, y + 16);
+              j++
+            )
+              for (
+                let i = Math.max(0, Math.floor(x) - 16);
+                i < Math.min(188, x + 16);
+                i++
+              )
+                max = Math.max(
+                  max,
+                  (grid[j * 188 + i] += Math.exp(
+                    -((i - x) ** 2 + (j - y) ** 2) / 84,
+                  )),
+                );
+          }
+          grid.forEach((z, i) => {
+            if (z) {
+              let r = Math.sqrt(z / max);
+              c.fillStyle =
+                "hsla(" +
+                (175 - 145 * r) +
+                ",93%,55%," +
+                Math.min(1, r * 1.8) +
+                ")";
+              c.fillRect((i % 188) * 3, Math.floor(i / 188) * 3, 3, 3);
+            }
+          });
+          court(c, (x, y) => [x * 6, y * 6]);
+        }
+      }
+    }
+    function paint() {
+      let t = time(),
+        c = ctx("ink");
+      let quality = $("quality");
+      quality.hidden = !data.auto;
+      if (data.auto) {
+        let q = data.camera?.find((q) => Math.abs(q.t - t) < 0.104),
+          b = ps().find((p) => p.team === 2),
+          obs = b?.f.some((f) => Math.abs(f[0] - t) < 0.045);
+        let flight = b?.sources?.some(
+          (q) => q[1] === "flight" && Math.abs(q[0] - t) < 0.075,
+        );
+        quality.textContent =
+          "Court " +
+          (q?.H ? q.source : "unmapped") +
+          "   /   Ball " +
+          (flight
+            ? "flight candidate"
+            : obs
+              ? "candidate"
+              : b && at(b.f, t)
+                ? "estimated"
+                : "unseen") +
+          "   /   IDs provisional";
+      }
+      c.clearRect(0, 0, 960, 540);
+      if ($("grid").checked && window.drawGrid) drawGrid(c, t);
+      if ($("tags").checked && data.auto) {
+        const ball = ps().find((p) => p.team === 2);
+        const tail = ball?.sources
+          ?.filter(([u, src]) => src === "flight" && t >= u && t - u <= 0.45)
+          .map(([u]) => at(ball.f, u))
+          .filter(Boolean);
+        if (tail?.length > 1)
+          line(
+            c,
+            tail.map(([x, y]) => [x * 9.6, y * 5.4]),
+            "#ff9743",
+            3,
+          );
+      }
+      if ($("tags").checked)
+        for (let p of ps()) {
+          let a = at(p.f, t);
+          if (
+            a &&
+            a[0] >= 0 &&
+            a[0] <= 100 &&
+            a[1] >= 0 &&
+            a[1] <= 100 &&
+            t <= p.f.at(-1)[0] + 0.35
+          ) {
+            let [x, y] = a;
+            label(
+              c,
+              x * 9.6,
+              y * 5.4,
+              p.team === 2
+                ? p.f.some((q) => Math.abs(q[0] - t) < 0.04)
+                  ? "●"
+                  : "○"
+                : (data.auto ? (p.team ? "A" : "H") : "") + p.n,
+              color(p),
+              16,
+            );
+          }
+        }
+      for (let [start, a, b] of data.arrows)
+        if (t >= start - 0.04 && t < start + 2) {
+          let r = Math.atan2(b[1] - a[1], b[0] - a[0]);
+          line(c, [a, b], G, 6);
+          for (let j of [-0.55, 0.55])
+            line(
+              c,
+              [b, [b[0] - 23 * Math.cos(r + j), b[1] - 23 * Math.sin(r + j)]],
+              G,
+              6,
+            );
+        }
+      let idx = data.notes.findLastIndex((n) => n[0] <= t),
+        n = data.notes[idx];
+      $("cue").replaceChildren();
+      if (n) {
+        let b = document.createElement("b");
+        b.textContent = n[1];
+        $("cue").append(b, n[2]);
+      } else $("cue").textContent = "Open Studio to tag this play.";
+      [...$("events").children].forEach((b, j) =>
+        b.classList.toggle("active", j === idx),
+      );
+      $("cursor").style.left = (t / dur()) * 100 + "%";
+      $("clock").textContent = fmt(t) + " / " + fmt(dur());
+      $("seek").value = t / dur();
+      map(t);
+      if (tab === 1) sky(t);
+    }
+    let last = "";
+    function tick() {
+      let key = [
+        $("grid").checked,
+        time(),
+        tab,
+        zoom,
+        yaw,
+        $("angle").value,
+        $("trail").checked,
+        $("tags").checked,
+        $("player").value,
+        dur(),
+      ].join();
+      if (last !== key) {
+        paint();
+        last = key;
+      }
+      requestAnimationFrame(tick);
+    }
+    function snap() {
+      historyList.push(JSON.stringify(data));
+      if (historyList.length > 12) historyList.shift();
+    }
+    function undo() {
+      if (historyList.length) {
+        data = JSON.parse(historyList.pop());
+        ui();
+        last = "";
+      }
+    }
+    function place(k, a) {
+      let t = time(),
+        j = k.findIndex((row) => Math.abs(row[0] - t) < 0.001);
+      if (j >= 0) k.splice(j, 1);
+      k.push([t, ...a]);
+      k.sort((a, b) => a[0] - b[0]);
+      last = "";
+    }
+    function mark() {
+      v.pause();
+      let n = prompt("Play title");
+      if (n) {
+        let note = prompt("Coaching cue") || "";
+        snap();
+        place(data.notes, [n, note]);
+        ui();
+      }
+    }
+    function profile() {
+      let p = sel();
+      if (p.team === 2) return;
+      let height = prompt(
+        "Selected player #" + p.n + " • Height (120–245 cm)",
+        p.heightCm || 190,
+      );
+      if (height === null) return;
+      let width = prompt(
+        "Relative build (80–125%)",
+        Math.round((p.width || 1) * 100),
+      );
+      if (width === null) return;
+      if (!(height >= 120 && height <= 245 && width >= 80 && width <= 125))
+        return alert("Check the height and build ranges.");
+      snap();
+      p.heightCm = +height;
+      p.width = width / 100;
+      last = "";
+      view(1);
+      $("angle").selectedIndex = 4;
+    }
+    function exclude() {
+      let p = sel();
+      if (p.team === 2 || !p.auto)
+        return say("Select an automatically assigned player tag first.");
+      snap();
+      p.f = [];
+      p.k = [];
+      p.joints = [];
+      last = "";
+      say("Track excluded. Undo restores it.");
+    }
+    function rename() {
+      let p = sel();
+      if (p.team === 2) return;
+      let n = prompt("Jersey number", p.n);
+      if (n && /^\d{1,3}$/.test(n)) {
+        snap();
+        p.n = n;
+        if (confirm("Switch teams?")) p.team = 1 - p.team;
+        ui();
+        last = "";
+      }
+    }
+    function pos(e) {
+      let r = e.target.getBoundingClientRect();
+      return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+    }
+    let start;
+    $("ink").onpointerdown = (e) => {
+      if (tab !== 4) return toggle();
+      v.pause();
+      start = pos(e);
+      e.target.setPointerCapture(e.pointerId);
+    };
+    $("ink").onpointerup = (e) => {
+      if (tab !== 4 || !start) return;
+      if (cal) {
+        calibrate(start, true);
+        return;
+      }
+      snap();
+      if (!$("mode").selectedIndex)
+        place(
+          sel().f,
+          start.map((x) => x * 100),
+        );
+      else
+        data.arrows.push([
+          time(),
+          [start[0] * 960, start[1] * 540],
+          [pos(e)[0] * 960, pos(e)[1] * 540],
+        ]);
+      start = null;
+      last = "";
+    };
+    $("map").onclick = (e) => {
+      let [x, y] = pos(e);
+      x *= 94;
+      y *= 50;
+      if (cal && tab === 4) return calibrate([x, y], false);
+      if (tab === 4) {
+        v.pause();
+        snap();
+        place(sel().k, [x, y]);
+      } else {
+        let best = 5;
+        ps().forEach((p, i) => {
+          let a = at(p.k, time());
+          if (a && Math.hypot(x - a[0], y - a[1]) < best) {
+            best = Math.hypot(x - a[0], y - a[1]);
+            $("player").value = i;
+          }
+        });
+      }
+    };
+    function csv() {
+      let rows = [
+        "seconds,team,id,x_ft,y_ft,z_ft,film_x_pct,film_y_pct,confidence",
+      ];
+      for (let p of ps()) {
+        let points = new Map();
+        for (let [t, x, y, z] of p.k) points.set(t, [x, y, z ?? ""]);
+        for (let [t, x, y, c] of p.f)
+          points.set(t, [...(points.get(t) || ["", "", ""]), x, y, c ?? ""]);
+        for (let [t, a] of points)
+          rows.push(
+            [
+              t,
+              p.team,
+              String(p.n).replace(/[^a-z0-9]/gi, ""),
+              ...a,
+              ...Array(6 - a.length).fill(""),
+            ].join(","),
+          );
+      }
+      let link = document.createElement("a");
+      link.download = "tracks.csv";
+      link.href = URL.createObjectURL(
+        new Blob([rows.join("\n")], { type: "text/csv" }),
+      );
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    }
+    function save() {
+      let a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(data)], { type: "application/json" }),
+      );
+      a.download = "KineticVision.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+    function load(d) {
+      if (
+        !Array.isArray(d.players) ||
+        !d.players.length ||
+        !d.players.every(
+          (p) =>
+            Array.isArray(p.k) &&
+            Array.isArray(p.f) &&
+            [0, 1, 2].includes(p.team),
+        ) ||
+        !Array.isArray(d.notes) ||
+        !Array.isArray(d.arrows) ||
+        !(d.fps > 0)
+      )
+        throw Error("Invalid project");
+      data = d;
+      historyList = [];
+      cal = null;
+      last = "";
+      $("player").selectedIndex = 0;
+      ui();
+    }
+    $("json").onchange = async (e) => {
+      try {
+        load(JSON.parse(await e.target.files[0].text()));
+      } catch {
+        alert("Choose a Kinetic Vision project JSON");
+      }
+      e.target.value = "";
+    };
+    $("fps").onchange = (e) => (data.fps = clamp(+e.target.value, 1, 240));
+    $("file").onchange = (e) => {
+      $("camera").textContent = "Game camera";
+      $("teams").textContent = "HOME / AWAY";
+      let f = e.target.files[0];
+      if (!f) return;
+      v.pause();
+      v.src = URL.createObjectURL(f);
+      $("title").textContent = f.name.slice(0, 30);
+      load({
+        fps: 30,
+        players: rows
+          .map(([n], i) => ({
+            team: i < 5 ? 0 : 1,
+            n: String((i % 5) + 1),
+            k: [],
+            f: [],
+          }))
+          .concat({ team: 2, n: "Ball", k: [], f: [] }),
+        arrows: [],
+        notes: [],
+      });
+      view(4);
+      e.target.value = "";
+    };
+    v.onerror = () => alert("Cannot decode this video. Try H.264 MP4.");
+    async function strip() {
+      let a = document.createElement("video");
+      a.muted = true;
+      a.src = v.currentSrc;
+      let c = ctx("strip");
+      c.clearRect(0, 0, 1400, 60);
+      for (let i = 0; i < 16; i++) {
+        if (a.src !== v.currentSrc) return;
+        await new Promise((done) => {
+          a.onseeked = done;
+          a.currentTime = ((i + 0.5) * dur()) / 16;
+        });
+        c.drawImage(a, i * 87.5, 0, 86, 60);
+      }
+      a.removeAttribute("src");
+      a.load();
+    }
+    v.onloadedmetadata = strip;
+    if (v.readyState) strip();
+    function acb(which = "sideline") {
+      v.pause();
+      v.src = which + ".mp4";
+      load(structuredClone(GAME));
+      if (which === "acb") ps().forEach((p) => (p.f = []));
+      $("title").textContent = "Opening possession";
+      $("teams").textContent = "Barcelona / Gran Canaria";
+      $("camera").textContent =
+        which === "acb" ? "Rendered paths" : "Sideline reconstruction";
+      $("status").textContent = "Liga ACB • 25 Hz";
+      $("foot").textContent =
+        "SkillCorner Open Data • 3 May 2026 • Includes extrapolated positions. Motion and build are estimated.";
+      view(0);
+    }
+    ui();
+    view(0);
+    tick();
+  </script>
+  <script src="ort.wasm.min.js"></script>
+  <script src="arena.min.js"></script>
+  <script src="opencv.js"></script>
+  <script src="flight.js"></script>
+  <script src="auto.js"></script>
+</html>

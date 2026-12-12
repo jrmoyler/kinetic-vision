@@ -1,0 +1,13 @@
+{
+  "name": "kinetic-vision",
+  "version": "2.1.0",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "python -m http.server 8080 --bind 127.0.0.1 --directory dist"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.4",
+    "three": "0.175.0"
+  }
+}

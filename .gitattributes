@@ -1,0 +1,8 @@
+*.onnx binary
+*.wasm binary
+*.mp4 binary
+*.bin binary
+opencv.js linguist-vendored
+ort* linguist-vendored
+projection.json linguist-generated
+game.json linguist-generated

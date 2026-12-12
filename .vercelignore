@@ -1,0 +1,7 @@
+private/
+weights/
+play.mp4
+*.mov
+*.pt
+*.env*
+__pycache__/

@@ -1,1 +1,49 @@
-# kinetic-vision
+# Kinetic Vision 2.1
+
+Basketball film review in the browser, built for Kinetic Edge. The demo pairs a Three.js sideline reconstruction with 501 frames of licensed SkillCorner tracking from Barcelona vs Gran Canaria on May 3, 2026. Both views use the same clock. The sideline video is synthetic and includes extrapolated positions. Private recordings are not bundled.
+
+## Run
+
+Use Node 20 or newer and Python 3. From a clean checkout run:
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:8080. Vercel builds the same static dist folder. Use WebGL 2 for the skinned renderer or the canvas fallback. Inference uses ONNX Runtime Web, OpenCV.js and local video decoding. The app has no film upload endpoint. Browser memory and CPU constrain clip length. Start with two seconds on desktop Chrome or Edge.
+
+## Film room
+
+- Open film accepts local video. Export before changing clips. Select Studio, set the source frame rate for stepping, then pause at a clear frame.
+- Calibrate by alternating four fixed floor landmarks on the camera and court map. Pick widely separated points with no three collinear. Use ground points rather than the rim. The template assumes 94 × 50 feet. Repeat during pans and after cuts. Rewind to the first reference before scanning.
+- Leave Follow camera on for moving film. Pyramidal Lucas–Kanade and RANSAC use background points to propagate calibration. Failed pairs retry at shorter intervals. Consistent forward and reverse estimates are blended between anchors. A broken chain leaves a gap. Check Court overlay. Parallax, cutaways and zoom can cause drift. Without references the browser produces film tags only.
+- Auto track replaces current tracks from the playhead for the chosen duration. Stop keeps the analyzed portion. Undo restores the preceding state. The five-Hz pass combines person and pose detection with camera-aware assignment, velocity and jersey appearance. H/A labels are track slots. They do not identify a person or read jersey numbers. Players can swap, and spectators or officials can be tagged. Use Swap IDs from frame or Exclude track to correct mistakes. Select a player to edit their jersey or fit height and build.
+- Ball detection combines sports-ball candidates, circular color contrast, nearby players and two-axis motion prediction compensated for camera movement. The optional 15 Hz pass checks three-frame motion and fits curved paths to small airborne objects in the upper frame. Flight buttons jump to candidates. Airborne observations stay on film because a floor transform cannot measure depth or elevation. A candidate is not a made shot. Contrast scores are not calibrated probabilities. Blurred, obscured and off-camera balls may be lost.
+- Skycam uses a shared textured athlete with a 12-bone rig. Detected joints are interpolated across short intervals and projected into estimated elbow, shoulder, hip and knee angles. Missing pose information uses procedural motion. These are illustrative avatars, not exact likenesses or measured 3D body positions. The public demo uses positional tracking with generated gait. Stats exclude automatic jumps over 35 ft/s and intervals above 0.45 seconds. Review the track before interpreting speeds.
+- Use Film tag, map placement, Arrow and Coaching note to edit. Export saves JSON without the original video. Reopen matching footage and load JSON to resume. Tracks CSV contains team (0 home, 1 away, 2 ball), ID, coordinates in feet, 16:9 stage percentages and optional detection scores. Keep private data out of Git.
+
+## Validation and rebuilding
+
+Install Python Playwright and its Chromium browser or set CHROMIUM_PATH. After building, run:
+
+```sh
+python verify.py checks.py
+python verify.py inference.py
+```
+
+Checks include assignment, a synthetic crossing with a missed observation, known pan, anchor blending, arc detection vs straight motion, WebGL, all player reports and a 390 CSS pixel viewport. Inference uses the generated sideline video and synthetic calibration for a two-second smoke test and compares ball centers with the renderer projections. It is not an accuracy benchmark for broadcast film. The rendering script requires FFmpeg. Run python verify.py capture.py and npm run build to regenerate sideline.mp4 and projection.json from game.json. render.py produces the tactical feed separately. The checked-in media and assets are ready to serve.
+
+Browser inference is self-contained. An optional higher-resolution extractor runs separately with Python 3.12 and a local model directory. Install CPU PyTorch, torchvision, ultralytics, OpenCV, numpy and onnxruntime. Tested with Ultralytics 8.4.235. Use `python engine/extract.py film.mp4 weights output.json`, open the same film, set any anchors and choose Analyze engine JSON in Studio. This action analyzes the whole extraction. Use only trusted weights. The script checks expected SHA-256 hashes before loading.
+
+- pose.pt is the official Ultralytics yolov8n-pose.pt from https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n-pose.pt . Export with YOLO('pose.pt').export(format='onnx',opset=17,simplify=False). The build joins the two checked-in parts of each ONNX model.
+- ball_detector_2.pt and optional court_keypoints_detector_2.pt are Git LFS objects under models in https://github.com/Basketball-App/basketball_analysis at bd79efd75609f3fc1e768e28d4e692358e6e541c. The repository contains a license placeholder. Those weights are excluded. Check permissions before using them. The browser path works without them.
+
+
+## Dependencies and credits
+
+OpenCV.js is vendored from @techstark/opencv-js 4.10.0-release.1, Apache 2.0. Three.js 0.175.0 is MIT. The athlete source is Mint's CC0 Basketball Player Character at https://mint.gg/free-3d-models/basketball-player-character . To rebuild body.bin and kit.jpg use python engine/kit.py athlete.glb with trimesh, numpy and Pillow. The original ball-holding half is replaced by mirroring the free hand.
+- SkillCorner https://github.com/SkillCorner/opendata-basketball commit 4bbed2e35e8fdd2cf083e8c8b280b3e5381a2c66, MIT (SkillCorner.txt). BC Barcelona vs Dreamland Gran Canaria, Liga ACB, 3 May 2026. Game 188630 frames 72–572. The gzip SHA256 is 1a289ff627f8985f3f54021fc6e3ad5b97c11e7b5e85bbd1d1a0842b9d1a17c6. Download the Git LFS object under data/matches/188630. Run python import_game.py 188630_tracking_data.jsonl.gz 72 to reproduce game.json. Coordinates become (47+x,25-y,z) feet with original isDetected flag retained as fifth value. Run render.py with OpenCV and NumPy, then ffmpeg -i raw.mp4 -vcodec libx264 -crf 23 -pix_fmt yuv420p acb.mp4. Run npm run build after regenerating the corresponding video and projections.
+- Ultralytics YOLOv8n COCO ONNX from https://github.com/Hyuto/yolov8-onnxruntime-web commit cfc4a52c466d15ad4519873a0cef22fbc935b93b6 public/model/yolov8n.onnx. Model SHA256 505648ada344cd9f3f31e51d49c489c070819bc96cc758258a8fd51488e00579. Upstream https://github.com/ultralytics/ultralytics. AGPL.txt included. This prototype's tracking code and UI are supplied as AGPL-3.0 source. Review model licensing before proprietary distribution. Reference recordings and brand assets are excluded.
+- Microsoft ONNX Runtime Web 1.20.1 WASM, MIT (ONNX.txt). Barlow Condensed Bold, OFL.txt.

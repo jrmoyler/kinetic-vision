@@ -1,0 +1,14 @@
+node_modules/
+weights/
+*.pt
+.env*
+__pycache__/
+Smoke.png
+Review.png
+Vision.png
+dist/
+arena.min.js
+samples.js
+play.mp4
+*.mov
+private/
