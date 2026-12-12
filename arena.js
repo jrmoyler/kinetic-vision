@@ -1,4 +1,5 @@
-import {scaleOf,fitChain,aim} from "./lift.mjs";
+import {nearestRow} from "./stereo.mjs";
+import {worldPoint,pointBone,pairedChain,scaleOf,fitChain,aim} from "./lift.mjs";
 import * as T from "three";
 const V = (...a) => new T.Vector3(...a),
   cl = (a, l, h) => Math.max(l, Math.min(a, h));
@@ -249,6 +250,19 @@ function athlete(geo, mat) {
         }
       }
       b[1].rotation.set(bend, 0.14 * speed * Math.cos(phase), roll);
+      const sample=nearestRow(p.stereo||[],t,0);
+      const points=sample && Math.abs(sample[0]-t)<=.105 ?
+        sample[1].map(q=>q && worldPoint(q)) : null;
+      let hips, shoulders;
+      if(points){
+        hips=points[11].clone().lerp(points[12],.5);
+        shoulders=points[5].clone().lerp(points[6],.5);
+        group.position.set(hips.x,0,hips.z);
+        const across=points[5].clone().sub(points[6]);
+        mesh.rotation.y=Math.atan2(-across.z,across.x);
+        b[1].quaternion.identity();
+        pointBone(b[1],V(0,1,0),mesh.quaternion,hips,shoulders);
+      }
       const scale = scaleOf(pose);
       const torso = mesh.quaternion.clone().multiply(b[1].quaternion);
       b[12].quaternion.identity();
@@ -256,6 +270,7 @@ function athlete(geo, mat) {
         const neck = [0,1].map(k => (pose[5][k]+pose[6][k])/2);
         aim(b[12],V(0,1,0),[...neck,1],pose[0],scale,torso,.23);
       }
+      if(points)pointBone(b[12],V(0,1,0),torso,shoulders,points[0]);
       let lowest = 0;
       for (let j = 0; j < 2; j++) {
         let s = j ? -1 : 1,
@@ -307,9 +322,13 @@ function athlete(geo, mat) {
         b[i + 2].rotation.set(leg, 0, s * 0.028);
         b[i + 3].rotation.x = knee;
         b[i + 4].rotation.x = -leg - knee;
-        if (scale) {
+        if (scale || points) {
           fitChain(b,i,pose,[5+j,7+j,9+j],scale,torso,true);
           fitChain(b,i+2,pose,[11+j,13+j,15+j],scale,mesh.quaternion,false);
+          if(points){
+            pairedChain(b,i,points,[5+j,7+j,9+j],torso,true);
+            pairedChain(b,i+2,points,[11+j,13+j,15+j],mesh.quaternion,false);
+          }
           const thigh = b[i+2].quaternion;
           const shin = thigh.clone().multiply(b[i+3].quaternion);
           b[i+4].quaternion.copy(shin).invert();
@@ -328,7 +347,7 @@ function athlete(geo, mat) {
             0.146,
         );
       }
-      mesh.position.y = lowest * size;
+      mesh.position.y = hips ? Math.max(lowest*size,hips.y+.094*size) : lowest*size;
     },
   };
 }

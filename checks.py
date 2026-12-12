@@ -71,3 +71,32 @@ check("""()=>{
  associate([lone],[box(.78,0,.18)],.3,null)
  return lone.f.length===2
 }""")
+check("""()=>{
+const tracks=[0,1].map(()=>({team:0,f:[],k:[],joints:[]}))
+const box=(x,j)=>({x,y:.6,h:.28,w:.07,score:.9,lum:140,
+  hist:j?[1,0]:[0,1],shades:j?[0,1]:[1,0]})
+associate(tracks,[box(.25,0),box(.75,1)],0,null)
+for(let i=1;i<50;i++)associate(tracks,[],i*.1,null)
+associate(tracks,[box(.3,1),box(.7,0)],5,null)
+return tracks[0].f.length===2 && tracks[0].f[1][1]===70 &&
+ tracks[1].f[1][1]===30 && tracks.every(p=>p.gallery.length===2)
+}""")
+
+# Exercise project pairing through the file picker and real Skycam renderer.
+second=p.evaluate("""()=>{
+ const H=[94,0,0,0,50,0,0,0];
+ const pose=Array.from({length:17},(_,i)=>[45+(i%2?.5:-.5),24,i<5?6:i<11?5:3]);
+ function viewFrom([x,y,h]){
+  return pose.map(([u,w,z])=>[(x+(u-x)*h/(h-z))*960/94,(y+(w-y)*h/(h-z))*540/50,.96])
+ }
+ data.camera=[{t:1,H}];data.auto=true;
+ $('player').value='0';
+ sel().joints=[[1,viewFrom([10,0,20])]];sel().k=[[1,45,24]];
+ $('camA').value='10,0,20';$('camB').value='80,5,22';
+ return {camera:data.camera,players:[{joints:[[1,viewFrom([80,5,22])]],k:[[1,45,24],[3,46,24]]}]}
+}""")
+p.set_input_files('#otherFilm',dict(name="second.json",mimeType="application/json",buffer=json.dumps(second).encode()))
+p.wait_for_function("sel().stereo?.length===1",timeout=5000)
+check("()=>{sky(1);return $('motion').textContent.includes('1 paired 3D')}")
+check("()=>{sky(3);return $('motion').textContent.includes('1 second camera')}")
+check("()=>{undo();return !sel().stereo && !sel().alternate}")

@@ -171,3 +171,4 @@ export function cameraAt(camera, t) {
   const row = !a || (b && b.t - t < t - a.t) ? b : a;
   return Math.abs(row.t - t) <= .105 ? row : null;
 }
+export { reconstruct, nearestRow } from "./stereo.mjs";

@@ -55,3 +55,29 @@ export function fitChain(bones, i, pose, ids, scale, parent, arm) {
   const lower = arm ? down : bones[i + 2].position.clone().normalize();
   aim(bones[i + 1], lower, b, c, scale, joint, arm ? 0.265 : 0.36);
 }
+
+// Map court XYZ (height last) into Three's Y-up coordinates.
+export function worldPoint(q) {
+  return new Vector3(q[0], q[2], q[1]);
+}
+export function pointBone(bone, rest, parent, a, b) {
+  if (!a || !b) return;
+  const direction = b.clone().sub(a);
+  if (direction.length() < 0.1) return;
+  direction.normalize().applyQuaternion(parent.clone().invert());
+  const current = rest.clone().normalize().applyQuaternion(bone.quaternion);
+  bone.quaternion.premultiply(
+    new Quaternion().setFromUnitVectors(current, direction),
+  );
+}
+export function pairedChain(bones, i, points, ids, parent, arm) {
+  const [a, b, c] = ids.map((j) => points[j]);
+  pointBone(bones[i], bones[i + 1].position, parent, a, b);
+  pointBone(
+    bones[i + 1],
+    arm ? down : bones[i + 2].position,
+    parent.clone().multiply(bones[i].quaternion),
+    b,
+    c,
+  );
+}

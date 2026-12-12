@@ -460,14 +460,22 @@ function associate(tracks, boxes, t, M) {
         // A weak detection may continue a recent, close match only.
         if (b.score < .24 && (dt > .32 || dist > .046 || look > .55 || hue > .4)) return 3;
         if (dt < 0.7 && dist > 0.115 + dt * 0.38) return 3;
-        if (dt > 1.1)
+        if (dt > 1.1) {
+          // Compare the return against several clean views, not the last
+          // partially hidden shirt. Avoid impossible court displacements.
+          const samples=p.gallery || [];
+          const appearance=Math.min(.38*look+.17*hue,
+            ...samples.map(q=>.38*difference(q.hist,b.hist)+.17*difference(q.shades,b.shades)));
+          if (appearance>.39 || b.score<.35 ||
+              (a.xy && b.xy && Math.hypot(a.xy[0]-b.xy[0],a.xy[1]-b.xy[1])>35*dt+3))return 3;
           return (
             0.24 +
-            0.38 * look + .17 * hue +
+            appearance + .06*Math.min(2,Math.abs(Math.log(a.h/b.h))) +
             teamPenalty * 0.8 +
             Math.min(0.17, dist * 0.32) -
             0.14 * b.score
           );
+        }
         let delta =
           a.xy && b.xy ? Math.hypot(a.xy[0] - b.xy[0], a.xy[1] - b.xy[1]) : 0;
         return (
@@ -492,6 +500,11 @@ function associate(tracks, boxes, t, M) {
       vel = (key) =>
         dt < 0.7 ? (0.55 * (b[key] - a[key])) / dt + 0.45 * a["v" + key] : 0;
     p.prev = { ...b, t, vx: vel("x"), vy: vel("y") };
+    if(!crowded.has(b) && b.score>=.55){
+      const gallery=p.gallery??=[];
+      if(!gallery.length || t-gallery.at(-1).t>=.5)gallery.push({t,hist:b.hist,shades:b.shades});
+      if(gallery.length>12)gallery.shift();
+    }
     // Keep clean appearance evidence through overlapping boxes.
     if (!p.hist || (!crowded.has(b) && b.score >= .35)) {
       const blend = (prev, fresh) => fresh?.map((v,i) => prev ? .86*prev[i]+.14*v : v);
@@ -643,7 +656,7 @@ function swapIDs() {
     b = ps().find((p) => p.team === a.team && p.n === n);
   if (!b || b === a) return say("Choose a different player on the same team.");
   snap();
-  for (let k of ["f", "k", "joints"]) {
+  for (let k of ["f", "k", "joints", "stereo", "alternate"]) {
     let x = a[k] || [],
       y = b[k] || [];
     a[k] = x
@@ -924,6 +937,7 @@ async function scan(extraction = null) {
       delete p.prev;
       delete p.hist;
       delete p.shades;
+      delete p.gallery;
     });
     data.players = tracks;
     data.camera = camera;
@@ -1011,4 +1025,37 @@ function addFlight(ball, points) {
   }
   ball.sources.sort((a, b) => a[0] - b[0]);
   ball.f.sort((a, b) => a[0] - b[0]);
+}
+
+$("otherFilm").onchange = async event => {
+  const file=event.target.files[0], first=data, player=sel();
+  event.target.value="";
+  if(!file)return;
+  try {
+    const second=JSON.parse(await file.text());
+    if(first!==data||player!==sel()||running)throw Error("Retry after choosing the player and finishing the scan.");
+    const other=second.players[$("otherSlot").valueAsNumber-1];
+    const centre=id=>$(id).value.split(",").map(s=>s.trim()?Number(s):NaN);
+    const frames=Motion.reconstruct(first,second,player,other,centre("camA"),centre("camB"),$("sync").valueAsNumber);
+    if(!frames.length)throw Error("No usable pairs. Check calibration, player slots and synchronization.");
+    const offset=$("sync").valueAsNumber;
+    const alternate=(other.k||[]).filter(([t,x,y])=>Number.isFinite(t)&&
+      Number.isFinite(x)&&Number.isFinite(y)&&x>=0&&x<=94&&y>=0&&y<=50)
+      .map(([t,x,y])=>[t-offset,x,y]).sort((a,b)=>a[0]-b[0]);
+    snap();
+    player.alternate=alternate;
+    player.stereo=frames;
+    last="";
+    say(frames.length+" paired poses saved for #"+player.n+". Export JSON to retain 3D joints.");
+  } catch(e){say("Pairing failed. "+e.message);}
+};
+
+function nextGap(){
+  const p=sel();
+  if(!p || p.team===2)return say("Select a player first.");
+  const gaps=p.f.filter(([t],i)=>i && t-p.f[i-1][0]>1.1);
+  const row=gaps.find(([t])=>t>time()+.05)||gaps[0];
+  if(!row)return say("No gaps longer than 1.1 seconds in this track.");
+  v.pause(); jump(row[0]);
+  say("Review #"+p.n+" at "+fmt(row[0])+". Use Swap IDs from frame if the returning player has a different slot.");
 }

@@ -523,6 +523,19 @@
         <label>to (%) <input type="number" id="bottomBound" min="1" max="100" value="100" style="width:58px"></label>
         <label>Scan rate <select id="scanRate"><option value="5">5 Hz</option><option value="10">10 Hz</option></select></label>
       </div>
+      <button onclick="nextGap()">Next long gap</button>
+      <details>
+        <summary>Pair a second camera for 3D joints</summary>
+        <p>Choose the player under the court map. Use the same court origin for both scans. Enter fixed camera centres in feet, in length, width, height order. Offset is the second clock minus the first.</p>
+        <div class="row" style="flex-wrap:wrap">
+          <label>First centre <input id="camA" size="12" placeholder="x,y,height"></label>
+          <label>Second centre <input id="camB" size="12" placeholder="x,y,height"></label>
+          <label>Second roster slot <input id="otherSlot" type="number" min="1" max="10" value="1" style="width:60px"></label>
+          <label>Offset (s) <input id="sync" type="number" step=".001" value="0" style="width:80px"></label>
+          <button onclick="$('otherFilm').click()">Pair project JSON</button>
+          <input id="otherFilm" hidden type="file" accept=".json">
+        </div>
+      </details>
       <p id="msg"></p>
     </section>
     <div id="views" class="grid">
@@ -901,14 +914,23 @@
         let people = [],
           orb = null,
           target = null,
-          poses = 0;
+          alternate = 0, paired = 0, poses = 0;
         for (let p of ps()) {
           let a = at(p.k, t);
+          const backup = Motion.nearestRow(p.alternate || [],t,0);
+          const primary = Motion.nearestRow(p.k,t,0);
+          if (backup && Math.abs(backup[0]-t)<=.105 &&
+              (!primary || Math.abs(primary[0]-t)>.105)) {
+            a = backup.slice(1);
+            alternate++;
+          }
           if (!a) continue;
           if (p.team === 2) {
             orb = a;
             continue;
           }
+          const pair = Motion.nearestRow(p.stereo || [], t, 0);
+          if (pair && Math.abs(pair[0]-t)<=.105) paired++;
           if (p === sel()) target = a;
           if (p.joints?.some((q) => Math.abs(q[0] - t) < 0.11)) poses++;
           people.push({
@@ -921,7 +943,7 @@
           });
         }
         $("motion").textContent = people.length
-          ? poses +
+          ? paired + " paired 3D / " + alternate + " second camera / " + poses +
             " pose samples • " +
             (people.length - poses) +
             " motion estimates"
@@ -1373,6 +1395,8 @@
       p.f = [];
       p.k = [];
       p.joints = [];
+      delete p.stereo;
+      delete p.alternate;
       $("bodyPanel").hidden = !ps().some(q => q.joints?.length);
       last = "";
       say("Track excluded. Undo restores it.");
