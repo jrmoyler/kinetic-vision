@@ -30,6 +30,14 @@ await build({
   minify: true,
 });
 mkdirSync("dist", { recursive: true });
+await build({
+  entryPoints: ["motion.js"], outfile: "dist/motion.min.js",
+  bundle: true, minify: true, globalName: "Motion"
+});
+const packages = ["ml-matrix","ml-array-rescale","ml-array-min","ml-array-max","is-any-array"];
+writeFileSync("dist/Motion-LICENSE.txt", packages.map(pkg =>
+  pkg + "\n" + readFileSync("node_modules/" + pkg + "/LICENSE","utf8")
+).join("\n"));
 for (let asset of [
   "index.html",
   "samples.js",

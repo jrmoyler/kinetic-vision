@@ -89,6 +89,7 @@ function fit(src, dst, threshold, min = 8) {
     H = cv.findHomography(A, B, cv.RANSAC, threshold, mask);
     let count = Array.from(mask.data).reduce((a, b) => a + b, 0);
     if (H.empty() || count < min || count / src.length < 0.44) return null;
+    if (min === 12 && !Motion.distributed(src.filter((_,i) => mask.data[i]))) return null;
     return { H: Array.from(H.data64F).slice(0, 8), count };
   } finally {
     A.delete();
@@ -163,10 +164,14 @@ function align(old, frame, prev) {
       new cv.Size(25, 25),
       3,
     );
+    const back = mat(), good = mat(), residual = mat();
+    cv.calcOpticalFlowPyrLK(frame, old, dest, back, good, residual, new cv.Size(25,25), 3);
     let src = [],
       dst = [];
     for (let i = 0; i < pts.rows; i++)
-      if (status.data[i] && err.data32F[i] < 22) {
+      if (status.data[i] && good.data[i] && err.data32F[i] < 22) {
+        if (Math.hypot(back.data32F[i*2]-pts.data32F[i*2],
+                       back.data32F[i*2+1]-pts.data32F[i*2+1]) > 1.75) continue;
         let [x, y] = dest.data32F.subarray(i * 2, i * 2 + 2);
         if (x < 1 || y < 1 || x >= 639 || y >= 359) continue;
         src.push([x / 640, y / 360]);
@@ -316,7 +321,7 @@ function refineCamera(camera, tracks) {
   for (let row of camera) delete row.step;
 }
 function drawGrid(c, t) {
-  let a = data.camera?.find((q) => Math.abs(q.t - t) < 0.105);
+  let a = Motion.cameraAt(data.camera, t);
   if (!a?.H) return;
   let [A, B, C, D, E, F, G, H] = a.H,
     inv = [
@@ -421,6 +426,10 @@ function associate(tracks, boxes, t, M) {
           b * g - a * h,
         ].map((x) => x / (a * e - b * d));
       let pos = project(inv, p.prev.x, p.prev.y);
+      if (p.prev.pose) p.prev.pose = p.prev.pose.map(([x,y,c]) => {
+        const [u,v] = project(inv,x/960,y/540);
+        return [960*u,540*v,c];
+      });
       if (pos.every(Number.isFinite)) [p.prev.x, p.prev.y] = pos;
     }
   let cost = tracks.map((p) =>
@@ -450,6 +459,7 @@ function associate(tracks, boxes, t, M) {
         return (
           Math.min(0.49, dist / (0.21 + dt * 0.32)) +
           0.45 * look +
+          (dt <= .42 ? Motion.mismatch(a,b) : 0) +
           0.09 * Math.abs(Math.log(a.h / b.h)) +
           teamPenalty * 0.48 +
           0.055 * Math.min(dt, 2) -
@@ -592,6 +602,7 @@ function chooseBall(p,boxes,t,px,M){
       b.rank = b.score + (near ? 0.12 : 0) - Math.min(distance, 0.28);
     }
   }
+  for (const b of candidates) if (b.rank && Motion.nearHand(b, boxes)) b.rank += .12;
   let best = candidates
     .filter((b) => b.rank > 0.31)
     .sort((a, b) => b.rank - a.rank)[0];
@@ -744,9 +755,10 @@ async function scan(extraction = null) {
         .filter((a) => a.t >= begin - 0.12)
         .sort((a, b) => a.t - b.t),
       previousT = begin - 0.12;
+    const rate = +$("scanRate").value;
     for (let i = 0; !stop && old === data; i++) {
       let f = extraction?.frames[i],
-        t = f ? f.t : begin + i / 5;
+        t = f ? f.t : begin + i / rate;
       if (t >= end || (extraction && !f)) break;
       await new Promise((ok, no) => {
         a.onseeked = ok;
@@ -807,7 +819,7 @@ async function scan(extraction = null) {
       gray = next;
       if (i && pan) H = m && H ? compose(H, m.H) : null;
       let anchor = anchors
-        .filter((a) => a.t > previousT + 0.00001 && a.t <= t + 0.1)
+        .filter((a) => a.t > previousT + 0.00001 && a.t <= t + 0.5 / rate)
         .at(-1);
       let source = H ? (pan ? "motion" : "fixed") : "lost";
       if (pan && anchor) {
@@ -817,7 +829,7 @@ async function scan(extraction = null) {
         H = fromCourt(f.court);
         if (H) source = "landmarks";
       }
-      previousT = t + 0.1;
+      previousT = t + 0.5 / rate;
       camera.push({
         t,
         H: H || null,

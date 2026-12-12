@@ -99,11 +99,14 @@ function jointsAt(samples, t) {
   }
   let a = samples[lo - 1],
     b = samples[lo];
+  if (b?.[0] === t) return b[1];
   if (!a || !b || b[0] - a[0] > 0.32)
     return [a, b].find((q) => q && Math.abs(q[0] - t) < 0.105)?.[1];
   let u = (t - a[0]) / (b[0] - a[0]);
   u = u * u * (3 - 2 * u);
-  return a[1].map((v, j) => v.map((x, k) => x * (1 - u) + b[1][j][k] * u));
+  return a[1].map((v, j) => v.map((x, k) =>
+    k === 2 ? Math.min(x, b[1][j][k]) : x * (1 - u) + b[1][j][k] * u
+  ));
 }
 function athlete(geo, mat) {
   let mesh = new T.SkinnedMesh(geo, mat),
@@ -230,7 +233,17 @@ function athlete(geo, mat) {
         pose = jointsAt(p.joints, t);
       let bend = 0.11 + speed * 0.21,
         handling = ball && Math.hypot(x - ball[0], y - ball[1]) < 2.8;
-      b[1].rotation.set(bend, 0.14 * speed * Math.cos(phase), 0);
+      // Resolve observed screen lean into the avatar's local axes.
+      let roll = 0;
+      if (pose && [5,6,11,12].every(i => pose[i][2] > .6)) {
+        const offset = axis => (pose[5][axis]+pose[6][axis]-pose[11][axis]-pose[12][axis])/2;
+        if (offset(1) < -8) {
+          const lean = cl(Math.atan2(offset(0), -offset(1)), -.55, .55);
+          roll = -lean * Math.cos(mesh.rotation.y);
+          bend = cl(.35 * bend + lean * Math.sin(mesh.rotation.y), -.25, .65);
+        }
+      }
+      b[1].rotation.set(bend, 0.14 * speed * Math.cos(phase), roll);
       let lowest = 0;
       for (let j = 0; j < 2; j++) {
         let s = j ? -1 : 1,

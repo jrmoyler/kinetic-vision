@@ -403,7 +403,7 @@
     <i></i>
     <h1>Kinetic <em>Vision</em></h1>
     <button class="push" onclick="save()">Export</button
-    ><button class="primary" onclick="$('file').click()">＋ Open film</button
+    ><button class="primary" onclick="$('file').click()">Open film</button
     ><input hidden type="file" id="file" accept="video/*" />
   </header>
   <main>
@@ -455,7 +455,7 @@
     <section id="editor" class="panel pad" hidden>
       <h3>Tracking studio</h3>
       <p>
-        Auto track replaces the current tracks. Players are sampled at 5 Hz. The
+        Auto track replaces the current tracks. Choose 5 Hz or 10 Hz for players. The
         optional 15 Hz pass searches for arcs above the players. Undo restores
         the prior set. IDs and light/dark teams are provisional. For moving
         footage, pause and pair four floor landmarks with the court map. Add new
@@ -519,6 +519,7 @@
           ><input type="checkbox" checked id="arcs" /> Flight pass · 15
           Hz</label
         ><label><input type="checkbox" id="grid" /> Court overlay</label>
+        <label>Scan rate <select id="scanRate"><option value="5">5 Hz</option><option value="10">10 Hz</option></select></label>
       </div>
       <p id="msg"></p>
     </section>
@@ -526,10 +527,10 @@
       <section class="panel" id="film">
         <div class="bar">
           <strong
-            ><b>●</b> &nbsp;
+            >
             <span id="camera">Sideline reconstruction</span></strong
           ><label><input id="tags" type="checkbox" checked /> Tags</label
-          ><button onclick="full('film')">⛶</button>
+          ><button onclick="full('film')">Expand</button>
         </div>
         <div class="stage">
           <video
@@ -541,6 +542,13 @@
           ></video
           ><canvas width="960" height="540" id="ink"></canvas>
         </div>
+        <div class="row" id="bodyPanel" style="padding:10px 14px;flex-wrap:wrap" hidden>
+          <label>Body tracking
+            <select id="bodyMode"><option value="focus">Selected</option><option value="all">All players</option><option value="off">Off</option></select>
+          </label>
+          <button onclick="Motion.download(ps())">Body CSV</button>
+          <small id="bodyReadout" style="flex-basis:100%"></small>
+        </div>
         <div class="caption" id="cue"></div>
         <div class="bar mono" id="quality" hidden></div>
       </section>
@@ -548,15 +556,15 @@
         <div class="bar">
           <strong>Court map</strong
           ><label><input id="trail" type="checkbox" checked /> Trails</label
-          ><button onclick="full('floor')">⛶</button>
+          ><button onclick="full('floor')">Expand</button>
         </div>
         <div class="mapbox">
           <canvas width="940" height="500" id="map"></canvas>
         </div>
         <div class="bar">
           <small
-            ><b>● Home</b> &nbsp; ● Away &nbsp;
-            <span style="color: #ff9249">● Ball</span></small
+            ><b> Home</b> &nbsp;  Away &nbsp;
+            <span style="color: #ff9249"> Ball</span></small
           ><select id="player" aria-label="Focus player"></select>
         </div>
       </section>
@@ -578,10 +586,10 @@
         />
       </div>
       <div class="row">
-        <button id="play" class="primary">▶ Play</button
+        <button id="play" class="primary">Play</button
         ><button onclick="jump(time()-5)">−5s</button
-        ><button title="Previous frame" onclick="step(-1)">❮</button
-        ><button title="Next frame" onclick="step(1)">❯</button
+        ><button title="Previous frame" onclick="step(-1)">Prev</button
+        ><button title="Next frame" onclick="step(1)">Next</button
         ><button onclick="jump(time()+5)">+5s</button
         ><span id="clock" class="mono"></span
         ><select class="push" id="rate" aria-label="Speed">
@@ -660,8 +668,8 @@
         : v.pause();
     }
     $("play").onclick = toggle;
-    v.onplay = () => ($("play").textContent = "Ⅱ Pause");
-    v.onpause = () => ($("play").textContent = "▶ Play");
+    v.onplay = () => ($("play").textContent = "Pause");
+    v.onpause = () => ($("play").textContent = "Play");
     $("loop").onclick = () => {
       $("loop").classList.toggle("active", (v.loop = !v.loop));
     };
@@ -700,6 +708,7 @@
           return b;
         }),
       );
+      $("bodyPanel").hidden = !ps().some(p => p.joints?.length);
       let s = $("player"),
         old = s.selectedIndex;
       s.replaceChildren(
@@ -1190,7 +1199,7 @@
       let quality = $("quality");
       quality.hidden = !data.auto;
       if (data.auto) {
-        let q = data.camera?.find((q) => Math.abs(q.t - t) < 0.104),
+        let q = Motion.cameraAt(data.camera, t),
           b = ps().find((p) => p.team === 2),
           obs = b?.f.some((f) => Math.abs(f[0] - t) < 0.045);
         let flight = b?.sources?.some(
@@ -1211,6 +1220,8 @@
       }
       c.clearRect(0, 0, 960, 540);
       if ($("grid").checked && window.drawGrid) drawGrid(c, t);
+      if (!$("bodyPanel").hidden)
+        Motion.review(c, ps(), sel(), t, $("bodyMode").value, $("bodyReadout"));
       if ($("tags").checked && data.auto) {
         const ball = ps().find((p) => p.team === 2);
         const tail = ball?.sources
@@ -1243,7 +1254,7 @@
               y * 5.4,
               p.team === 2
                 ? p.f.some((q) => Math.abs(q[0] - t) < 0.04)
-                  ? "●"
+                  ? ""
                   : "○"
                 : (data.auto ? (p.team ? "A" : "H") : "") + p.n,
               color(p),
@@ -1283,6 +1294,7 @@
     let last = "";
     function tick() {
       let key = [
+        $("bodyMode").value,
         $("grid").checked,
         time(),
         tab,
@@ -1359,6 +1371,7 @@
       p.f = [];
       p.k = [];
       p.joints = [];
+      $("bodyPanel").hidden = !ps().some(q => q.joints?.length);
       last = "";
       say("Track excluded. Undo restores it.");
     }
@@ -1557,6 +1570,7 @@
     tick();
   </script>
   <script src="ort.wasm.min.js"></script>
+  <script src="motion.min.js"></script>
   <script src="arena.min.js"></script>
   <script src="opencv.js"></script>
   <script src="flight.js"></script>

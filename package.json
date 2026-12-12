@@ -9,5 +9,8 @@
   "devDependencies": {
     "esbuild": "0.25.4",
     "three": "0.175.0"
+  },
+  "dependencies": {
+    "ml-matrix": "6.12.1"
   }
 }

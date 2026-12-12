@@ -39,3 +39,16 @@ print('Views passed')
 check('''()=>{const h=[{t:0,x:.3,y:.5},{t:.2,x:.4,y:.4}]
 const [x,y]=predictBall(h,.4,[1,0,-.1,0,1,0,0,0])
 return Math.abs(x-.565)<1e-6&&Math.abs(y-.335)<1e-6&&predictBall(h,.8,null)===null}''')
+check("""()=>{
+const pose=Array.from({length:17},()=>[50,50,.9])
+pose[5]=[50,30,.9];pose[9]=[70,50,.9]
+const box={x:.1,y:.2,h:.3,pose}
+if(Motion.angles(pose)[0]!==90 || !Motion.nearHand({x:70/960,y:50/540},[box]))return false
+if(Motion.mismatch(box,{...box,x:.2})<=Motion.mismatch(box,box))return false
+pose[9][2]=.1
+return Motion.angles(pose)[0]===null &&
+ !Motion.distributed(Array.from({length:20},(_,i)=>[i/20,i/20])) &&
+ Motion.distributed([[0,0],[1,0],[1,1],[0,1]]) &&
+ new Set([...document.querySelectorAll('[id]')].map(el=>el.id)).size===document.querySelectorAll('[id]').length
+}""")
+check("Motion.cameraAt([{t:0},{t:.1}],.09).t===.1 && Motion.cameraAt([{t:0}],.2)===null")
