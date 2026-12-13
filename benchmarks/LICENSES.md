@@ -37,3 +37,20 @@ The review build supports local film, manual annotation and authorized engine JS
 ## Alternative inference builds
 
 The [MoveNet profiles and release checks](models.md) separate the pose estimator from the Studio package and provide an integrated Studio build without either Ultralytics model or ONNX Runtime. Record which profile is actually deployed. The application license, model terms and footage rights remain separate decisions.
+
+## Standalone distribution check
+
+Use `npm ci` and `npm run build:estimator` from the reviewed revision. Before serving, check the exact staging directory from a trusted checkout of that revision.
+
+```sh
+node benchmarks/license-check.mjs dist-estimator
+node --test benchmarks/license-check.test.mjs
+```
+
+The build and standalone check compare all ten files against the [SHA-256 inventory](license-estimator.json) outside the served directory. The check fails for missing or modified files, symlinks, subdirectories and extra assets, including accidentally copied Studio code or weights. In the local test only dist-estimator matched. Each of dist, dist-review and dist-movenet failed this check as intended. Changing packaging, line endings, dependencies or source files can affect the hashes. Rebuild from a clean checkout, compare changed assets and provenance, and update the inventory in review only after investigating the differences.
+
+The generated MODEL-NOTICES.txt records [Google MoveNet](models.md), the [Apache 2.0 terms](https://www.apache.org/licenses/LICENSE-2.0), package tarball URLs and integrity values from the lockfile, and applicable package notices. The six packages observed by esbuild were TensorFlow.js core, converter, CPU and WASM at 4.22.0, long at 4.0.0 (Apache-2.0), and seedrandom at 3.0.5 (MIT). The build compares names derived from package paths, versions and licenses against the lockfile. The package integrity values identify npm archives. The separate SHA-256 inventory covers delivered files.
+
+The [TensorFlow.js 4.22.0 build definition](https://github.com/tensorflow/tfjs/blob/tfjs-v4.22.0/WORKSPACE#L100-L198) also identifies native dependencies that the JS bundler cannot enumerate. The [included notices](license-wasm.txt) preserve the pinned XNNPACK, FP16, FXdiv, pthreadpool, clog/cpuinfo, psimd, Emscripten and musl license texts with upstream links. This is a conservative source inventory. Confirm the actual linked components and any additional third-party terms with the binary supplier before release.
+
+Passing confirms package identity only. It cannot establish legal ownership, give permission to distribute the estimator under new terms, clear film or likeness rights, or cover other code served alongside this directory. Keep the modified Studio application's AGPL obligations separate. A proprietary release still needs verified rights to all included code and assets.

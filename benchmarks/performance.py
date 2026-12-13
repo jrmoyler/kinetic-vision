@@ -1,4 +1,5 @@
 """Time full browser scans of the bundled replay. Run after npm run build."""
+import argparse
 import functools
 import hashlib
 import http.server
@@ -22,7 +23,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def benchmark(browser, port):
+def benchmark(browser, port, priority=False):
     page = browser.new_page(viewport={"width": 1440, "height": 1050})
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -32,7 +33,8 @@ def benchmark(browser, port):
     page.wait_for_function("v.readyState>=2 && !data.real")
     page.check("#pose")
     page.uncheck("#pan")
-    page.uncheck("#arcs")
+    page.set_checked("#arcs", priority)
+    page.set_checked("#shotPriority", priority)
     page.select_option("#scanRate", "5")
     page.select_option("#span", "2")
     runs = []
@@ -59,7 +61,7 @@ def benchmark(browser, port):
         threads_per_model=page.evaluate("detectorPool.threads"),
         parallel_models=page.evaluate("detectorPool.parallel"),
         isolated=page.evaluate("crossOriginIsolated"), source="sideline.mp4", seconds=2, samples=10,
-        pose=True, flight=False, pan=False,
+        pose=True, flight=priority, priority=priority, pan=False,
         sha256={name: hashlib.sha256(Path("dist", name).read_bytes()).hexdigest()
                 for name in ("sideline.mp4", "pose.onnx", "yolov8n.onnx")},
         cold_ms=runs[0], warm_ms=runs[1:], median_warm_ms=median,
@@ -68,11 +70,14 @@ def benchmark(browser, port):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--priority", action="store_true", help="Enable 15 Hz priority shots")
+    args = parser.parse_args()
     handler = functools.partial(Quiet, directory="dist")
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),
                                      args=["--enable-unsafe-swiftshader"])
-        print(json.dumps(benchmark(browser, server.server_port), indent=2))
+        print(json.dumps(benchmark(browser, server.server_port, args.priority), indent=2))
         browser.close()
         server.shutdown()

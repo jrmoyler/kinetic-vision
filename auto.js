@@ -512,6 +512,11 @@ function associate(tracks, boxes, t, M) {
           light = b.lum > 82,
           teamPenalty = light !== (p.team === 0) ? 0.17 : 0;
         if (!a && b.score < .24) return 3;
+        // At capacity a distant spectator can consume a full roster slot.
+        // For image detections, prefer a larger foreground subject to a
+        // guessed shirt team when allocating an empty slot.
+        if (!a && people.length > tracks.length && b.shades)
+          return .48 + teamPenalty * .2 - .21*b.score - .55*Math.min(b.h,.4) - .12*b.y;
         if (!a) return 0.48 + teamPenalty * 1.6 - 0.21 * b.score - 0.26 * b.h;
         let dt = t - a.t,
           look = difference(b.hist,p.hist),
@@ -963,7 +968,7 @@ function partialPool(boxes, top, bottom, H) {
       pool.push({x,y,h,w,score,votes:1});
     }
   }
-  return pool.filter(q => q.votes >= 3 && q.score >= .07);
+  return pool.filter(q => q.votes >= 2);
 }
 
 // Search near a short track gap. Only a measured box can supply a film
@@ -977,6 +982,24 @@ function recoverPartial(tracks, frames) {
     used[index.get(t)].push(point);
     return point;
   }));
+  // Reconsider a weak, abrupt jump against nearby detector evidence.
+  // Never move a mapped sample. Discard the displaced box's pose.
+  for (const [i,p] of tracks.entries()) {
+    for (let j=1; j<rows[i].length; j++) {
+      const a=rows[i][j-1], b=rows[i][j], k=index.get(b.t);
+      const row=p.f[j];
+      if (b.t-a.t>.32 || row[3]>.4 || dist(a,b)<15 || p.k.some(r=>r[0]===b.t)) continue;
+      const better = frames[k].cand.filter(q =>
+        q.votes >= 2 && q.score >= .1 && dist(q,a)<.6*dist(a,b) &&
+        dist(q,a)<17 && dist(q,b)<32 && used[k].every(r=>r===b || dist(q,r)>12))
+        .sort((u,v)=>dist(u,a)-dist(v,a))[0];
+      if (!better) continue;
+      b.x=better.x;
+      b.y=better.y;
+      p.f[j]=[b.t,b.x*100,b.y*100,+better.score.toFixed(3),"partial"];
+      p.joints=p.joints.filter(r=>r[0]!==b.t);
+    }
+  }
   let added = 0;
   tracks.forEach((p,i) => {
     const hist = rows[i];
@@ -987,6 +1010,7 @@ function recoverPartial(tracks, frames) {
       // Beyond an endpoint, require two recent anchors and a nearby player.
       if (!bounded && (!prior || start.t-prior.t > .32)) continue;
       let last = start;
+      const proposed = [];
       for (let k=index.get(start.t)+1; k<frames.length; k++) {
         const {t,cand} = frames[k], dt = t-start.t;
         if (dt >= gap || dt > (bounded ? .8 : .41)) break;
@@ -994,13 +1018,19 @@ function recoverPartial(tracks, frames) {
         const center = bounded ? {
           x:start.x*(1-u)+end.x*u, y:start.y*(1-u)+end.y*u
         } : last;
-        const b = cand.filter(q => dist(q,center) < (bounded ? 22 : 17) &&
-          used[k].every(r => dist(q,r) > 12))
+        const b = cand.filter(q => dist(q,center) < (bounded ? 30 : 17) && (q.score >= .07 || (bounded && gap >= .59)) &&
+          used[k].every(r => dist(q,r) > (bounded ? 8 : 12)))
           .sort((a,b) => dist(a,center)-dist(b,center))[0];
         if (!b || (!bounded && !used[k].some(r => dist(r,b) < .4*b.h*360))) continue;
+        proposed.push({t,b,k});
+        last = b;
+      }
+      // Require adjacent image support for less reliable clusters.
+      for (const {t,b,k} of proposed) {
+        if ((b.score < .07 || b.votes < 3) && !proposed.some(q =>
+          Math.abs(q.k-k)===1 && dist(q.b,b)<34 && Math.abs(q.b.h-b.h)<.1)) continue;
         p.f.push([t,b.x*100,b.y*100,+b.score.toFixed(3),"partial"]);
         used[k].push(b);
-        last = b;
         added++;
       }
     }

@@ -2,7 +2,28 @@
 
 December 12, 2026 · Baseline [18afa07](https://github.com/jrmoyler/kinetic-vision/commit/18afa074575d566df5619d664aec0963ee5e2594) with the low-camera correction in this branch. The original run used the merged browser tracker. Follow-up measurements use revised tracking with the same model weights. No single score combines these experiments.
 
-## Latest measurements
+## Current tracking evidence
+
+The comparison starts at [00a803f](https://github.com/jrmoyler/kinetic-vision/tree/00a803f0589f3a588aef9da7041706d0b902798e). We kept the source-pixel gates at 12 for ball centers and 24 for player positions. Each missed return counts as a miss. The AI reviewer read approximate positions from the supplied videos. Numeric annotations and predictions are included without the films.
+
+| Film check | Before this revision | Current development measurement |
+|---|---:|---:|
+| [Jump shots across two windows](reserved.md#extended-priority-pass) | 10/15 | 15/15 |
+| [Overhead pass fake](fresh.md) | 7/9 | 9/9 |
+| [Pocket pass](final.md) | 4/9 before fast-pass support | 9/9 |
+| [Partially obscured players across three windows](recovery.md) | 19/44 | 29/44 |
+| Clear player positions | 115/119 | 115/119 |
+| Changes of player slot across matches | 2/124 | 2/133 |
+
+**Blind checks and subsequent tuning.** The original primary tracker missed all 15 shot marks without flight. The first priority implementation recovered ten after disclosure. Extending those paths recovered the other five but regressed on the then-unseen pass fake to 5/9. Stronger evidence for a slow ball brought that window to 9/9. A further unseen pocket pass scored 4/9. Only after inspecting those errors did we add a fast transfer detector. There is no independent whole-game result for this last revision. Early shots contain broadcast outlines, pauses and repeated images. The 15 shot marks use replayed primary detections. The two 9-mark checks use full production scans.
+
+The optional 15 Hz priority pass ranks actual image candidates. It can replace a conflicting primary observation. Motion guides association and does not produce saved observations on its own. Studio can step through missing or weak player tags for manual review. CSV exports now retain film provenance. A correction does not establish 3D accuracy.
+
+**Performance.** On the two-second demo at 5 Hz with camera following disabled, the [primary scan](primary_speed.json) took 2.603 s warm median. The [priority scan](priority_speed.json) took 4.837 s with the additional flight pass. Run `python benchmarks/performance.py` with and without `--priority` to repeat. These timings include decoding and inference on one host.
+
+The [estimator package audit](LICENSES.md) verifies ten delivered files against a separate inventory. It does not grant proprietary rights. The [independent optical benchmark](pose.md) is unchanged.
+
+## Historical measurements through 00a803f
 
 The reference for this revision is [441dab8](https://github.com/jrmoyler/kinetic-vision/tree/441dab858764fc606b5d6f0a15def087250f9669). Source-pixel tolerances remain 12 px for the ball and 24 px for players. A missing candidate counts as a miss. All film marks are approximate visual annotations.
 

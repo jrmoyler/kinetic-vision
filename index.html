@@ -533,6 +533,7 @@
           <option>Film tag</option>
           <option>Arrow</option>
           <option>Correct ball</option></select
+        ><button onclick="reviewGap()" id="reviewGap">Next uncertain player tag</button
         ><button onclick="csv()">Tracks CSV</button
         ><button onclick="undo()">Undo</button
         ><button onclick="mark()">＋ Coaching note</button
@@ -562,7 +563,7 @@
         ><label
           ><input type="checkbox" checked id="arcs" /> Flight pass · 15
           Hz</label>
-        <label><input type="checkbox" id="shotPriority" /> Prioritize jump shots during flight pass</label>
+        <label><input type="checkbox" id="shotPriority" /> Prioritize jump shots and fast passes</label>
         <label><input type="checkbox" id="grid" /> Court overlay</label>
         <label>Foot position from top (%) <input type="number" id="topBound" min="0" max="99" value="0" style="width:58px"></label>
         <label>to (%) <input type="number" id="bottomBound" min="1" max="100" value="100" style="width:58px"></label>
@@ -1504,12 +1505,16 @@
       if ($("mode").value === "Correct ball") {
         correctBall(ps().find(p => p.team === 2), time(), ...start);
         say("Ball marked on film. Advance up to 0.45 s and tap again to replace the segment.");
-      } else if (!$("mode").selectedIndex)
-        place(
-          sel().f,
-          start.map((x) => x * 100),
-        );
-      else
+      } else if (!$("mode").selectedIndex) {
+        const player = sel();
+        place(player.f, [...start.map(x => x * 100), null, "manual"]);
+        if (player.team === 2) {
+          player.sources = (player.sources || []).filter(([u]) => Math.abs(u-time()) >= .001);
+          player.sources.push([time(), "manual"]);
+          player.sources.sort((a,b) => a[0]-b[0]);
+        }
+        say("Manual film tag saved. Court positions and poses are unchanged.");
+      } else
         data.arrows.push([
           time(),
           [start[0] * 960, start[1] * 540],
@@ -1538,15 +1543,45 @@
         });
       }
     };
+    function reviewGap() {
+      if (!data.auto || !data.camera?.length) return say("Run a scan first.");
+      const player = sel();
+      if (player.team === 2) return say("Choose a player to inspect.");
+      const marks = new Map(player.f.map(row => [row[0], row]));
+      const review = [];
+      for (const {t} of data.camera) {
+        const row = marks.get(t);
+        if (!row && t > player.f[0]?.[0] && t < player.f.at(-1)?.[0])
+          review.push([t,"Missing observation"]);
+        else if (row?.[4] === "partial")
+          review.push([t,"Recovered detection"]);
+        else if (row && row[3] != null && row[3] < .3)
+          review.push([t,"Weak detection"]);
+      }
+      if (!review.length) return say("No internal gaps or weak tags for this player.");
+      const i = review.findIndex(([t]) => t > time()+.001);
+      const [t, reason] = review[Math.max(i,0)];
+      v.pause();
+      cal = null;
+      $("mode").value = "Film tag";
+      jump(t);
+      say(reason + " at " + fmt(t) + " · " + (Math.max(i,0)+1) + "/" + review.length +
+        ". Tap visible feet to correct the film tag. Leave hidden positions unmarked.");
+    }
     function csv() {
       let rows = [
-        "seconds,team,id,x_ft,y_ft,z_ft,film_x_pct,film_y_pct,confidence",
+        "seconds,team,id,x_ft,y_ft,z_ft,film_x_pct,film_y_pct,confidence,film_source",
       ];
       for (let p of ps()) {
         let points = new Map();
         for (let [t, x, y, z] of p.k) points.set(t, [x, y, z ?? ""]);
-        for (let [t, x, y, c] of p.f)
-          points.set(t, [...(points.get(t) || ["", "", ""]), x, y, c ?? ""]);
+        const methods = new Map(p.sources || []);
+        for (let [t, x, y, c, tag] of p.f) {
+          const source = tag || methods.get(t) || (c != null ? "detector" : "unspecified");
+          const allowed = ["partial","manual","color + context","detector","flight"];
+          points.set(t, [...(points.get(t) || ["", "", ""]), x, y, c ?? "",
+            allowed.includes(source) ? source : "unspecified"]);
+        }
         for (let [t, a] of points)
           rows.push(
             [
@@ -1554,7 +1589,7 @@
               p.team,
               String(p.n).replace(/[^a-z0-9]/gi, ""),
               ...a,
-              ...Array(6 - a.length).fill(""),
+              ...Array(7 - a.length).fill(""),
             ].join(","),
           );
       }

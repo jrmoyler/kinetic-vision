@@ -42,16 +42,16 @@ def replay(browser, paths):
             page.wait_for_function("v.readyState>=2 && v.duration>10")
             report[name] = {}
             for priority in [False, True]:
-                points = page.evaluate("""async ([t,f,sources,priority])=>{
+                points, sources = page.evaluate("""async ([t,f,sources,priority])=>{
                   $('shotPriority').checked=priority;
                   const a=document.createElement('video');
                   a.src=v.currentSrc;
                   await new Promise((ok,no)=>{a.onloadeddata=ok; a.onerror=no});
                   const b={f,sources,k:[]};
                   addFlight(b,await airborne(a,t,t+2,data));
-                  return b.f;
+                  return [b.f,b.sources];
                 }""",[labels["samples"][0][0]/labels["fps"],raw["ball"],raw["sources"],priority])
-                report[name]["priority" if priority else "flight"] = measure(labels, points)
+                report[name]["priority" if priority else "flight"] = dict(measure(labels, points), positions=points, sources=sources)
     return report
 
 

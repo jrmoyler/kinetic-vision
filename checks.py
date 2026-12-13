@@ -115,3 +115,23 @@ check("ps().find(q=>q.team===2).sources.some(s=>s[1]==='manual')")
 p.evaluate("undo()")
 assert p.evaluate("JSON.stringify(ps().find(q=>q.team===2))")==before
 print("Ball correction and undo passed")
+p.evaluate("""()=>{
+  data.auto=true;
+  $('player').value='0';
+  data.camera=[{t:0},{t:.2},{t:.4},{t:.6}];
+  sel().f=[[0,20,30,.8],[.4,24,33,.1,'partial'],[.6,26,35,.7]];
+  jump(0);
+}""")
+p.click("#reviewGap")
+p.wait_for_function("Math.abs(time()-.2)<.001 && !v.seeking")
+p.locator("#ink").click(position={"x":100,"y":70})
+check("sel().f[1][4]==='manual' && sel().f[1][3]===null")
+p.click("#reviewGap")
+p.wait_for_function("Math.abs(time()-.4)<.001 && !v.seeking")
+with p.expect_download() as trackfile:
+ p.evaluate("csv()")
+import csv
+with trackfile.value.path().open() as stream:
+ rows=list(csv.DictReader(stream))
+assert {'manual','partial','detector'} <= {row['film_source'] for row in rows}
+print("Uncertain tag navigation and CSV provenance passed")

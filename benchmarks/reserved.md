@@ -35,7 +35,7 @@ The saved [baseline](reserved_baseline.json) and [candidate](reserved_results.js
 
 ## After disclosure
 
-These windows became development examples. The optional Studio control **Prioritize jump shots during flight pass** checks circular color contrast at several radii, then requires a sustained rise and coherent image velocity. It uses the scan start as its time origin to align 15 Hz observations with 5 Hz samples. Compatible disc observations take precedence over simultaneous ordinary candidates. No inferred apex or intervening position enters the detection list. A highlighted ball, cuts, repeated frames, changes of scale and camera motion can affect the result.
+These windows became development examples. The optional Studio control **Prioritize jump shots and fast passes** checks circular color contrast at several radii, then requires a sustained rise and coherent image velocity. It uses the scan start as its time origin to align 15 Hz observations with 5 Hz samples. Compatible disc observations take precedence over simultaneous ordinary candidates. No inferred apex or intervening position enters the detection list. A highlighted ball, cuts, repeated frames, changes of scale and camera motion can affect the result.
 
 The [Chromium replay](shot_results.json) starts with the same saved raw candidates and adds the 15 Hz flight pass. Ordinary flight yielded 0/10 and 0/5 hits. Priority yielded 5/10 and 5/5. All comparisons require the exact labeled time and the same 12 px source-image tolerance. Four wrong returns and one absence remain in the first window. This replay isolates the additional pass. Keep it separate from the blind test. Rerun with the original authorized clips.
 
@@ -45,3 +45,7 @@ python benchmarks/shot_check.py /private/short.mp4 /private/long.mp4
 ```
 
 The separate **Correct ball** mode replaces bad automatic tags between manual anchors up to 0.45 seconds apart. The [offline test](corrections.test.mjs) simulates perfect clicks on alternating visible marks plus the last mark, without the shot pass. Six short-clip and three long-clip marks serve as inputs. The interpolated display meets tolerance on 2/4 and 1/2 remaining timestamps. No anchor contributes to that score. Only clicked positions are saved as manual observations.
+
+## Extended priority pass
+
+The [new replay](shot_extended.json) retains all coordinates and methods, including the earlier primary detections supplied to the flight pass where they survive. It scored 10/10 and 5/5 on the two development windows, with a maximum labeled error of 9.899 px. The 15 Hz pass extends supported arcs in both directions using circular color and contrast observations. A descending section must be visible. Unobserved frames remain absent. Bright broadcast outlines provide a strong cue in the short window. Neither performance on unedited footage nor a general success rate can be inferred. The [offline test](shot_test.py) recalculates every distance. Use the same browser command above for a fresh run.

@@ -1,10 +1,12 @@
 import { build } from "esbuild";
+import { checkEstimator } from "./benchmarks/license-check.mjs";
 import {
   readFileSync,
   writeFileSync,
   copyFileSync,
   readdirSync,
   mkdirSync,
+  lstatSync,
 } from "node:fs";
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 export async function buildModel(out) {
@@ -33,9 +35,23 @@ export async function buildModel(out) {
     "Apache License 2.0 text follows.",
     readFileSync("OpenCV.txt", "utf8"),
   ];
-  for (const dep of deps) {
+  const locked = json("package-lock.json").packages;
+  for (const dep of [...deps].sort()) {
     const pkg = json(dep + "/package.json");
-    notices.push(pkg.name + " " + pkg.version + " " + pkg.license);
+    const entry = locked[dep];
+    if (
+      !entry?.integrity ||
+      dep !== "node_modules/" + pkg.name ||
+      pkg.version !== entry.version ||
+      pkg.license !== entry.license ||
+      !["Apache-2.0", "MIT"].includes(pkg.license)
+    )
+      throw Error("Dependency requires a new notice review: " + dep);
+    notices.push(
+      pkg.name + " " + pkg.version + " " + pkg.license,
+      entry.resolved,
+      entry.integrity,
+    );
     for (const file of readdirSync(dep).filter((n) =>
       /^(LICENSE|NOTICE)(\.\w+)?$/i.test(n),
     ))
@@ -50,6 +66,7 @@ export async function buildModel(out) {
       throw Error("Missing MIT notice");
     notices.push(header);
   }
+  notices.push(readFileSync("benchmarks/license-wasm.txt", "utf8"));
   writeFileSync(out + "/MODEL-NOTICES.txt", notices.join("\n\n"));
 }
 
@@ -58,8 +75,14 @@ if (process.argv.includes("--standalone")) {
   const allowed =
     /^(?:index\.html|movenet\.min\.js|model\.json|group1-shard[123]of3\.bin|MODEL-NOTICES\.txt|tfjs-backend-wasm(?:-simd|-threaded-simd)?\.wasm)$/;
   mkdirSync(out, { recursive: true });
-  if (readdirSync(out).some((file) => !allowed.test(file)))
+  if (
+    !lstatSync(out).isDirectory() ||
+    readdirSync(out, { withFileTypes: true }).some(
+      (file) => !file.isFile() || !allowed.test(file.name),
+    )
+  )
     throw Error("Unexpected files in " + out);
   await buildModel(out);
   copyFileSync("estimator.html", out + "/index.html");
+  checkEstimator(out);
 }

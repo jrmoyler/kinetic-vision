@@ -1,0 +1,12 @@
+{
+  "MODEL-NOTICES.txt": "7cedbcc9a5a6462a9bee0ae433591efa157db453a265e30b739c13407c44f6ea",
+  "group1-shard1of3.bin": "67b47c89fdec3307e0523e7e9854ea762e7e8f332c71e7a255d94eff96b37f7c",
+  "group1-shard2of3.bin": "44e8bcd60443be39f69c53242324bdf1ef7e19a934816097e00f05792c71baa5",
+  "group1-shard3of3.bin": "bebbeadc125f787f07948865c88d1a998d9f3fc1f67e1ecaa7e76f8e5fdf8bf0",
+  "index.html": "5f89fcfe9430acb35848fbf334643a8994c422deba7e40515acb7d87fb2e8647",
+  "model.json": "7d1875fc5508a0e094de7f4c6a9ab8037680fde8f1c8780da9b09d966983ae7a",
+  "movenet.min.js": "a37fdf70d60db0606f3504ae14a5cec65501d8068d5a853c7bb7281a71a6ed73",
+  "tfjs-backend-wasm-simd.wasm": "77ebb28a6d34f371dbbf2086b7f2de8994acd8ea5a3cf1fa24d2c26c840cac7b",
+  "tfjs-backend-wasm-threaded-simd.wasm": "c052228d4bef185c27bbe59a9e029570c78bbb9f08b3cb46b597851650373de2",
+  "tfjs-backend-wasm.wasm": "70a5d516060464e5269f01c74bac1772d6b8ab6cb612acf16b5cdaf61f78d892"
+}
