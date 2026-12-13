@@ -110,3 +110,7 @@ python validate_views.py /path/to/local/directory
 ```
 
 The test samples every fifth frame of the first 100, undistorts model detections and converts calibration to stage and court coordinates. Cameras 1 and 2 yielded 19 of 20 poses. Reprojected joints disagreed with detections in unused camera 3 by a median 12.8 pixels (222 comparisons), and camera 4 by 10.1 pixels (226 comparisons) at 960 × 540. With camera 1 detections deliberately removed from the middle ten samples, cameras 2 and 3 supplied 10 of 10 poses. On camera 4 the median was 7.9 pixels and the 90th percentile 15.3 pixels (108 comparisons). This is a consistency test on one treadmill recording with simulated dropout. The reference detections use the same model and cannot establish absolute 3D error, basketball identity retention or anatomical accuracy.
+
+## Tracking and processing revisions
+
+See [latest benchmark comparisons](benchmarks/README.md), [camera stabilization](benchmarks/drift.md), [occlusion tests](benchmarks/occlusion.md) and [worker and desktop processing](benchmarks/speed.md). For the standard browser workflow run `npm run build` and `npm start`. The optional `npm run build:review` outputs a separate `dist-review/` directory for manual analysis and engine JSON import without bundled detector weights. See the [licensing review](benchmarks/LICENSES.md) before distribution.

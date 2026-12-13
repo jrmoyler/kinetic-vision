@@ -1,0 +1,36 @@
+{
+  "browser": "148.0.7778.97",
+  "source": "sideline.mp4",
+  "samples": 10,
+  "seconds": 2,
+  "runs": [
+    {
+      "onnx": "1.32.0",
+      "threads_per_model": 2,
+      "init_s": 0.0684,
+      "inference_s": 0.8968,
+      "import_s": 0.8847,
+      "total_s": 1.8689,
+      "pose_rows": 94
+    },
+    {
+      "onnx": "1.32.0",
+      "threads_per_model": 2,
+      "init_s": 0.0669,
+      "inference_s": 0.9352,
+      "import_s": 0.6313,
+      "total_s": 1.6516,
+      "pose_rows": 94
+    },
+    {
+      "onnx": "1.32.0",
+      "threads_per_model": 2,
+      "init_s": 0.0446,
+      "inference_s": 0.8806,
+      "import_s": 0.6553,
+      "total_s": 1.5975,
+      "pose_rows": 94
+    }
+  ],
+  "median_s": 1.6516
+}

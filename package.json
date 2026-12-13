@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
+    "build:review": "node build.mjs --review",
     "start": "python serve.py",
     "test": "npm run build && node --test *.test.mjs benchmarks/*.test.mjs && python -m unittest discover -s benchmarks -p \"*_test.py\""
   },

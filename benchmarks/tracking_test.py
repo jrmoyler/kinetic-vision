@@ -35,6 +35,17 @@ class TrackingTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             score(labels, predictions)
 
+    def test_revised_scan(self):
+        base = Path(__file__).parent
+        labels = json.loads((base / "tracking_labels.json").read_text())
+        outputs = json.loads((base / "ball_predictions.json").read_text())
+        report = score(labels, outputs)
+        self.assertEqual(report["matched"], 79)
+        self.assertEqual(report["partial_matched"], 7)
+        self.assertEqual(report["switches"], 1)
+        self.assertEqual(report["ball_hits"], 13)
+        self.assertEqual(report["ball_median_px"], 2.7)
+
     def test_recorded_run(self):
         base = Path(__file__).parent
         labels = json.loads((base / "tracking_labels.json").read_text())

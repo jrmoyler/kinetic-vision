@@ -5,6 +5,7 @@ import {
   copyFileSync,
   mkdirSync,
   statSync,
+  readdirSync,
 } from "node:fs";
 const json = (path) => JSON.parse(readFileSync(path, "utf8"));
 const game = json("game.json"),
@@ -29,13 +30,17 @@ await build({
   bundle: true,
   minify: true,
 });
-mkdirSync("dist", { recursive: true });
+const review = process.argv.includes("--review");
+const out = review ? "dist-review" : "dist";
+mkdirSync(out, { recursive: true });
+if (review && readdirSync(out).some(name => /onnx|^ort[.-]|^detector/i.test(name)))
+  throw Error("Unexpected model or runtime in dist-review. Use an empty directory.");
 await build({
-  entryPoints: ["motion.js"], outfile: "dist/motion.min.js",
+  entryPoints: ["motion.js"], outfile: out+"/motion.min.js",
   bundle: true, minify: true, globalName: "Motion"
 });
 const packages = ["ml-matrix","ml-array-rescale","ml-array-min","ml-array-max","is-any-array"];
-writeFileSync("dist/Motion-LICENSE.txt", packages.map(pkg =>
+writeFileSync(out+"/Motion-LICENSE.txt", packages.map(pkg =>
   pkg + "\n" + readFileSync("node_modules/" + pkg + "/LICENSE","utf8")
 ).join("\n"));
 for (let asset of [
@@ -46,7 +51,7 @@ for (let asset of [
   "kit.jpg",
   "sport.ttf",
   "flight.js",
-  "auto.js",
+  "auto.js", "detector.js", "detector-pool.js", "detector-worker.js",
   "director-film.js", "director-map.js", "director-cards.js", "director.js",
   "sideline.mp4",
   "acb.mp4",
@@ -63,11 +68,22 @@ for (let asset of [
   "SkillCorner.txt",
   "README.md",
 ]) {
+  if (review && /^(ort[.-]|detector|ONNX)/.test(asset)) continue;
+  if (review && asset === "index.html") {
+    const html = readFileSync(asset,"utf8")
+      .replace(/<script src="(?:ort\.|detector)[^"]*"><\/script>/g,"")
+      .replace('id="scan"','id="scan" disabled')
+      .replace("Auto track</button","Models excluded</button")
+      .replace('id="pose"','id="pose" disabled')
+      .replace("Auto track replaces the current tracks.", "Review build. Use manual marks or import authorized engine JSON. Imported detections replace tracks.");
+    writeFileSync(out+"/index.html",html);
+    continue;
+  }
   if (!statSync(asset).size) throw Error("Missing " + asset);
-  copyFileSync(asset, "dist/" + asset);
+  copyFileSync(asset, out + "/" + asset);
 }
 // Reassemble the model files before serving the static site.
-for (const model of ["pose.onnx", "yolov8n.onnx"]) {
+if (!review) for (const model of ["pose.onnx", "yolov8n.onnx"]) {
   const bytes = Buffer.concat(["aa", "ab"].map(part => readFileSync(model + ".part" + part)));
   writeFileSync("dist/" + model, bytes);
 }

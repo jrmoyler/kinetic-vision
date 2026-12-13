@@ -1,0 +1,93 @@
+{
+  "browser": "148.0.7778.97",
+  "held_out_grid_squares": {
+    "total": 150,
+    "scored": 150,
+    "median": 0.06114,
+    "p90": 0.10275
+  },
+  "per_board_squares": [
+    {
+      "total": 50,
+      "scored": 50,
+      "median": 0.05364,
+      "p90": 0.08244
+    },
+    {
+      "total": 50,
+      "scored": 50,
+      "median": 0.05858,
+      "p90": 0.09692
+    },
+    {
+      "total": 50,
+      "scored": 50,
+      "median": 0.07427,
+      "p90": 0.12209
+    }
+  ],
+  "private_film": {
+    "anchor_holdout_ft": {
+      "total": 2,
+      "scored": 2,
+      "median": 0.06829,
+      "p90": 0.07696
+    },
+    "propagated_ft": {
+      "total": 47,
+      "scored": 47,
+      "median": 0.10345,
+      "p90": 0.23872
+    },
+    "by_second_ft": {
+      "43.5": {
+        "total": 6,
+        "scored": 6,
+        "median": 0.08596,
+        "p90": 0.25903
+      },
+      "44": {
+        "total": 6,
+        "scored": 6,
+        "median": 0.08411,
+        "p90": 0.2173
+      },
+      "44.5": {
+        "total": 6,
+        "scored": 6,
+        "median": 0.09369,
+        "p90": 0.16338
+      },
+      "45": {
+        "total": 6,
+        "scored": 6,
+        "median": 0.10003,
+        "p90": 0.19791
+      },
+      "45.5": {
+        "total": 6,
+        "scored": 6,
+        "median": 0.07916,
+        "p90": 0.2753
+      },
+      "46": {
+        "total": 6,
+        "scored": 6,
+        "median": 0.10236,
+        "p90": 0.17566
+      },
+      "46.5": {
+        "total": 6,
+        "scored": 6,
+        "median": 0.12354,
+        "p90": 0.25577
+      },
+      "47": {
+        "total": 5,
+        "scored": 5,
+        "median": 0.17583,
+        "p90": 0.2784
+      }
+    }
+  }
+}

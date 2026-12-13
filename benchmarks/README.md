@@ -1,8 +1,32 @@
 # Kinetic Vision accuracy report
 
-December 12, 2026 · Baseline [18afa07](https://github.com/jrmoyler/kinetic-vision/commit/18afa074575d566df5619d664aec0963ee5e2594) with the low-camera correction in this branch. The browser tracker and models are unchanged. No single score combines these experiments.
+December 12, 2026 · Baseline [18afa07](https://github.com/jrmoyler/kinetic-vision/commit/18afa074575d566df5619d664aec0963ee5e2594) with the low-camera correction in this branch. The original run used the merged browser tracker. Follow-up measurements use revised tracking with the same model weights. No single score combines these experiments.
 
-## What the measurements support
+## Current results after tracking revisions
+
+Compare to [the initial PR revision](https://github.com/jrmoyler/kinetic-vision/tree/81746e9a6d6924a0964443643a715dbfc4612edd). The original results below remain available to reproduce the baseline. The independent 3D reconstruction and angle results are unchanged.
+
+| Measurement | Initial | Revised |
+|---|---:|---:|
+| [Ball centers within 12 px, public pass](ball.md) | 0/12 | 10/12 |
+| [Ball centers within 12 px, 15 s edit](ball.md) | 1/18 | 13/18 |
+| [Dribble used to refine dark ball recognition](holdout.md) | 0/8 | 7/8 |
+| [Reserved dribble in the same game](unseen.md) | 0/9 | 5/9 |
+| [Private player marks, partially obscured](ball.md) | 7/21 | 7/21 |
+| [Private slot switches](ball.md) | 2/75 | 1/75 |
+| [TrackID3x3 switches with known boxes](occlusion.md) | 52/21,761 | 36/22,350 |
+| [Same slot after 1.2 s of missing boxes](occlusion.md) | 203/242 | 247/252 |
+| [Same slot after 4 s, one missing player](occlusion.md) | 180/230 | 233/234 |
+| [Same slot after 4 s, two missing players](occlusion.md) | 148/230 | 170/234 |
+| [Median floor error over 47 marks during one pan](drift.md) | 2.51 ft | 0.10 ft |
+| [Browser warm median, 2 s at 5 Hz](speed.md) | 8.740 s | 2.902 s |
+| [Desktop extraction and review import median](speed.md) | unavailable | 1.652 s |
+
+**Interpretation.** Only the reserved dribble was kept separate from ball development through the final detector selection. It contains nine visible marks in the same game. These AI visual marks require human verification. The change improves association of available boxes but cannot restore detections behind an obstruction. Same-slot returns are measured among trials with a pre-gap slot. Denominators vary because more distant players now qualify. The revised browser still takes longer than the input duration on this host.
+
+**False positives.** On the rendered sideline smoke test at 5 Hz the original build returned five candidates, all five within 12 stage pixels of the synthetic projection. The revised build returned ten with five within tolerance. The extra five misses include an error of 110.72 px. Review candidates before interpreting trajectories. Reproduce with `python verify.py inference.py` on both revisions. Neither the synthetic film nor the conditional forecasts count as independent ball truth.
+
+## Original measurement scope and results
 
 | Test | Reference and input | Measured result | Scope |
 |---|---|---|---|
@@ -36,9 +60,11 @@ python verify.py checks.py
 python verify.py director_check.py
 python verify.py inference.py
 python benchmarks/performance.py
+npm run build:review
+python benchmarks/native.py
 ```
 
-The first performance run includes model session creation after page and video load. Each measurement times the production scan, including decoding, inference and association. Median throughput is 10 divided by warm median seconds. Hardware load varies. The [raw observations](performance.json) include hardware, browser, model hashes and individual durations.
+The first performance run includes model session creation after page and video load. Each measurement times the production scan, including decoding, inference and association. Median throughput is 10 divided by warm median seconds. Hardware load varies. The [baseline](performance.json) and [new worker timings](performance_workers.json) include hardware, browser, model hashes and individual durations.
 
 For full reruns, use the source hashes and download instructions for [optical capture](pose.md), [indoor basketball](trackid.md), [outdoor ball](tracking.md#public-ball-check) and [checkerboards](camera.md). Browser scores on private film require an authorized local copy. The included numeric samples support offline rescoring of the 15 s edit. The source clips, model inputs from the external datasets and identifying footage are excluded from this PR. See the [commercial licensing review](LICENSES.md).
 

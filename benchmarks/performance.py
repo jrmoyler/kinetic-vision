@@ -13,6 +13,11 @@ from playwright.sync_api import sync_playwright
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        super().end_headers()
+
     def log_message(self, *args):
         pass
 
@@ -51,7 +56,9 @@ def benchmark(browser, port):
         cpu=next((line.split(":")[1].strip() for line in
                   Path("/proc/cpuinfo").read_text().splitlines() if line.startswith("model name")),
                  "unknown") if Path("/proc/cpuinfo").exists() else platform.processor(),
-        threads=1, source="sideline.mp4", seconds=2, samples=10,
+        threads_per_model=page.evaluate("detectorPool.threads"),
+        parallel_models=page.evaluate("detectorPool.parallel"),
+        isolated=page.evaluate("crossOriginIsolated"), source="sideline.mp4", seconds=2, samples=10,
         pose=True, flight=False, pan=False,
         sha256={name: hashlib.sha256(Path("dist", name).read_bytes()).hexdigest()
                 for name in ("sideline.mp4", "pose.onnx", "yolov8n.onnx")},
