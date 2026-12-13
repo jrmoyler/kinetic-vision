@@ -20,7 +20,7 @@ async function infer(T, model, isPose) {
   for (let i = 0; i < 8400; i++) {
     let score = D[4 * 8400 + i],
       ball = !isPose && D[36 * 8400 + i] > 0.066 && D[36 * 8400 + i] > score;
-    if (!ball && score < (isPose ? 0.14 : 0.24)) continue;
+    if (!ball && score < 0.04) continue;
     let x = D[i],
       y = D[8400 + i],
       W = D[16800 + i],
@@ -43,7 +43,8 @@ async function infer(T, model, isPose) {
       ball,
       score: ball ? D[36 * 8400 + i] : score,
     };
-    if (isPose)
+    if (!ball && score < (isPose ? 0.14 : 0.24)) b.secondary = true;
+    else if (isPose)
       b.pose = Array.from({ length: 17 }, (_, k) => {
         let q = (5 + 3 * k) * 8400 + i;
         return [

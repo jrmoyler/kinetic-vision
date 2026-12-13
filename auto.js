@@ -788,6 +788,7 @@ function chooseBall(p, boxes, t, px, M) {
     const red = px[idx],
       green = px[idx + 1],
       blue = px[idx + 2];
+    b.warm = red - green;
     const material = Math.min(
       1.5,
       Math.max(0, (red * 0.73 - green) / 22),
@@ -829,7 +830,10 @@ function chooseBall(p, boxes, t, px, M) {
     const sizeBonus = Math.min(0.2, Math.max(0, (b.R - 4) * 0.07));
     const strong = match?.score || 0;
 
-    b.rank = (b.disc ? Math.max(0,b.disc-.68)*2 : 0) +
+    // Extra evidence for saturated orange where the two other masks do not fire.
+    const colorEvidence = b.shape && !b.disc && !lime ?
+      Math.min(0.35, Math.max(0, (b.warm - 85) / 120)) : 0;
+    b.rank = colorEvidence + (b.disc ? Math.max(0,b.disc-.68)*2 : 0) +
       (b.shape ? b.score + strong : 1.5 * b.score + 0.3) +
       best * 0.39 +
       Number(hand) * 0.08 -
@@ -864,6 +868,9 @@ function chooseBall(p, boxes, t, px, M) {
     node.next = predictBall(history, t, M);
     node.current = history;
   }
+  // Use the middle of a full shortlist as a clutter estimate. Raise the
+  // cost of choosing an ambiguous observation over a gap in crowded frames.
+  const cost = Math.max(1.42, Math.min(1.9, (shortlist[5]?.rank || 0) + 0.26));
   const next = [];
   for (const b of [...shortlist, null]) {
     let value = -Infinity,
@@ -871,14 +878,18 @@ function chooseBall(p, boxes, t, px, M) {
     for (const a of prev) {
       let v = a.value;
       if (b) {
-        v += b.rank - 1.48;
+        v += b.rank - cost;
         if (a.next) {
           const delta = ballDistance(b, { x: a.next[0], y: a.next[1] });
-          const sigma = 12 + 125 * (t - a.t);
+          // A null state advances the clock but supplies no new observation.
+          const sigma = 12 + 125 * (t - a.current.at(-1).t);
           const size = Math.abs(Math.log(a.radius / b.R));
+          // Penalize jumps between similarly sized objects of different
+          // colors, allowing small shifts from shading and compression.
           v +=
             0.3 -
-            0.7 * Math.min(1, delta / (sigma * 2.8)) -
+            1.2 * Math.min(1, delta / (sigma * 5)) -
+            0.25 * Math.min(1, Math.max(0, Math.abs(a.warm - b.warm) - 15) / 50) -
             0.32 * Math.min(1, size * 1.6);
         } else v -= 0.14;
       }
@@ -890,7 +901,7 @@ function chooseBall(p, boxes, t, px, M) {
     const history = b
       ? [parent.current.at(-1), { t, x: b.x, y: b.y }].filter(Boolean)
       : parent.current;
-    next.push({ b, t, parent, value, history, radius: b?.R || parent.radius });
+    next.push({ b, t, parent, value, history, warm: b?.warm ?? parent.warm, radius: b?.R || parent.radius });
   }
   ballStates.set(p, next);
 }
@@ -934,6 +945,69 @@ function swapIDs() {
 }
 const buf = document.createElement("canvas");
 buf.width = buf.height = 640;
+// Keep corroborated pre-NMS peaks separate from normal detections. Nearby
+// network outputs are correlated. Their count is a support gate, not certainty.
+function partialPool(boxes, top, bottom, H) {
+  const pool = [];
+  for (const b of boxes.filter(b => !b.ball && b.h > .1 && b.score >= .04 &&
+      b.y >= top && b.y <= bottom).sort((a,b) => b.score-a.score)) {
+    const peak = pool.find(q => Math.abs(q.x-b.x) < .1*(q.w+b.w) &&
+      Math.abs(q.y-b.y) < .05*(q.h+b.h));
+    if (peak) peak.votes++;
+    else if (pool.length < 48) {
+      if (H && b.h < .155) {
+        const [x,y] = project(H,b.x,b.y);
+        if (!(x >= -1 && x <= 95 && y >= -1 && y <= 51)) continue;
+      }
+      const {x,y,h,w,score} = b;
+      pool.push({x,y,h,w,score,votes:1});
+    }
+  }
+  return pool.filter(q => q.votes >= 3 && q.score >= .07);
+}
+
+// Search near a short track gap. Only a measured box can supply a film
+// position. Never train appearance, infer joints or fit cameras from it.
+function recoverPartial(tracks, frames) {
+  const dist = (a,b) => Math.hypot((a.x-b.x)*640,(a.y-b.y)*360);
+  const index = new Map(frames.map(({t},i) => [t,i]));
+  const used = frames.map(() => []);
+  const rows = tracks.map(p => p.f.map(([t,x,y]) => {
+    const point = {t,x:x/100,y:y/100};
+    used[index.get(t)].push(point);
+    return point;
+  }));
+  let added = 0;
+  tracks.forEach((p,i) => {
+    const hist = rows[i];
+    for (let j=0; j<hist.length; j++) {
+      const start = hist[j], end = hist[j+1], prior = hist[j-1];
+      const gap = end ? end.t-start.t : Infinity;
+      const bounded = gap <= .81;
+      // Beyond an endpoint, require two recent anchors and a nearby player.
+      if (!bounded && (!prior || start.t-prior.t > .32)) continue;
+      let last = start;
+      for (let k=index.get(start.t)+1; k<frames.length; k++) {
+        const {t,cand} = frames[k], dt = t-start.t;
+        if (dt >= gap || dt > (bounded ? .8 : .41)) break;
+        const u = dt/gap;
+        const center = bounded ? {
+          x:start.x*(1-u)+end.x*u, y:start.y*(1-u)+end.y*u
+        } : last;
+        const b = cand.filter(q => dist(q,center) < (bounded ? 22 : 17) &&
+          used[k].every(r => dist(q,r) > 12))
+          .sort((a,b) => dist(a,center)-dist(b,center))[0];
+        if (!b || (!bounded && !used[k].some(r => dist(r,b) < .4*b.h*360))) continue;
+        p.f.push([t,b.x*100,b.y*100,+b.score.toFixed(3),"partial"]);
+        used[k].push(b);
+        last = b;
+        added++;
+      }
+    }
+    p.f.sort((a,b) => a[0]-b[0]);
+  });
+  return added;
+}
 function suppress(B) {
   let boxes = [];
   for (let b of B.sort((a, b) => b.score - a.score)) {
@@ -950,6 +1024,11 @@ function suppress(B) {
     boxes.push(b);
   }
   return boxes;
+}
+// MP4 presentation timestamps are discrete. A floating point seek at a frame
+// boundary can round to the previous frame. Leave reported sample times intact.
+function decodeTime(t, duration) {
+  return Math.min(t + .0001, Math.max(t, duration - .000001));
 }
 async function scan(extraction = null) {
   if (running) {
@@ -1004,6 +1083,7 @@ async function scan(extraction = null) {
         .filter((a) => a.t >= begin - 0.12)
         .sort((a, b) => a.t - b.t),
       previousT = begin - 0.12;
+    const partialFrames = [];
     const rate = extraction?.hz > 0 ? extraction.hz : +$("scanRate").value;
     for (let i = 0; !stop && old === data; i++) {
       let f = extraction?.frames[i],
@@ -1012,7 +1092,7 @@ async function scan(extraction = null) {
       await new Promise((ok, no) => {
         a.onseeked = ok;
         a.onerror = no;
-        a.currentTime = t;
+        a.currentTime = decodeTime(t, a.duration);
       });
       let c = buf.getContext("2d", { willReadFrequently: true }),
         s = 640 / Math.max(a.videoWidth, (a.videoHeight * 16) / 9),
@@ -1040,7 +1120,7 @@ async function scan(extraction = null) {
               await new Promise((ok, no) => {
                 a.onseeked = ok;
                 a.onerror = no;
-                a.currentTime = from + ((t - from) * j) / 6;
+                a.currentTime = decodeTime(from + ((t - from) * j) / 6, a.duration);
               });
               c.drawImage(a, (640 - w) / 2, (640 - h) / 2, w, h);
               let rgba = cv.matFromImageData(c.getImageData(0, 140, 640, 360));
@@ -1090,6 +1170,8 @@ async function scan(extraction = null) {
       if (f) B = f.boxes;
       else {
         B = await detectorPool.detect(px, pose);
+        partialFrames.push({t, cand: partialPool(B, top, bottom, H)});
+        B = B.filter(b => !b.secondary);
       }
       let boxes = suppress(B).filter((b) => {
         if (!b.ball && (b.y < top || b.y > bottom)) return false;
@@ -1125,6 +1207,7 @@ async function scan(extraction = null) {
     if (!count) return say("No people detected. Try a clearer segment.");
     finishBall(tracks[10]);
     if (pan) refineCamera(camera, tracks);
+    if (partialFrames.length) count += recoverPartial(tracks.slice(0, 10), partialFrames);
     let ball = tracks[10];
     let isolated = new Set(
       ball.f
@@ -1200,10 +1283,11 @@ $("pro").onchange = async (e) => {
 // Keep only small candidate lists and three frames. Airborne samples stay in image space.
 async function airborne(a, start, end, project) {
   const rate = 15,
+    shots = $("shotPriority").checked ? [] : null,
     frames = [[]],
     canvas = document.createElement("canvas");
-  // Lock the detector clock to the film origin, independent of decoder seek offsets.
-  start = Math.ceil(start * rate - 1e-6) / rate;
+  // Align priority shots with the scan clock. Legacy flight uses film time zero.
+  if (!shots) start = Math.ceil(start * rate - 1e-6) / rate;
   canvas.width = 512;
   canvas.height = 288;
   const g = canvas.getContext("2d", { willReadFrequently: true }),
@@ -1215,26 +1299,46 @@ async function airborne(a, start, end, project) {
     await new Promise((yes, no) => {
       a.onseeked = yes;
       a.onerror = no;
-      a.currentTime = start + i / rate;
+      a.currentTime = decodeTime(start + i / rate, a.duration);
     });
     g.drawImage(a, (512 - w) / 2, (288 - h) / 2, w, h);
     const next = g.getImageData(0, 0, 512, 288).data;
+    if (shots) shots.push(Flight.shotCandidates(next));
     if (before) frames.push(Flight.candidates(before, mid, next));
     before = mid;
     mid = next;
     if (i % 6 === 0)
       say("Checking flight paths • " + fmt(a.currentTime) + " / " + fmt(end));
   }
-  return Flight.paths(frames).map(([i, x, y]) => [
+  const preferred = shots ? Flight.shotPaths(shots, rate) : [];
+  const used = new Set(preferred.map(row => row[0]));
+  const combined = preferred.concat(Flight.paths(frames).filter(([i]) => !used.has(i)));
+  return combined.map(([i, x, y]) => [
     start + i / rate,
     (100 * x) / 512,
     (100 * y) / 288,
+    used.has(i),
   ]);
+}
+// The display interpolates only. Never serialize inferred positions as samples.
+function correctBall(ball, t, x, y) {
+  const marks = (ball.sources || []).filter(q => q[1] === "manual" && Math.abs(t-q[0]) <= .45);
+  const lo = Math.min(t, ...marks.map(q => q[0]).filter(u => u < t).slice(-1));
+  const hi = Math.max(t, ...marks.map(q => q[0]).filter(u => u > t).slice(0,1));
+  const keep = ([u]) => Math.abs(t-u) >= .001 && (u <= lo || u >= hi);
+  for (const key of ["f", "sources", "k"]) ball[key] = (ball[key] || []).filter(keep);
+  ball.f.push([t, x*100, y*100]);
+  ball.sources.push([t, "manual"]);
+  for (const key of ["f","sources"]) ball[key].sort((a,b) => a[0]-b[0]);
 }
 function addFlight(ball, points) {
   if (!points.length) return;
-  for (const [t, x, y] of points) {
-    if (ball.f.some((q) => Math.abs(q[0] - t) < 0.032)) continue;
+  for (const [t, x, y, preferred] of points) {
+    const near = ([u]) => Math.abs(u-t) < .032;
+    if (ball.f.some(near)) {
+      if (!preferred || ball.sources.some(q => near(q) && q[1] === "manual")) continue;
+      for (const key of ["f","sources","k"]) ball[key] = (ball[key] || []).filter(q => !near(q));
+    }
     ball.f.push([t, x, y]);
     ball.sources.push([t, "flight"]);
   }

@@ -20,3 +20,5 @@ opendata-basketball/
 *.mp4
 *.webm
 dist-review/
+dist-movenet/
+dist-estimator/

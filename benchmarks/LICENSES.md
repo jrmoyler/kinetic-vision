@@ -33,3 +33,7 @@ Reviewed December 12, 2026. This is an engineering inventory for release review.
 Run `npm run build:review` and serve only `dist-review/` to omit both ONNX weight files, the inference runtime and the detector scripts from that artifact. The release still contains the application, renderer, demonstration data and their notices. The dedicated output path avoids picking up models from a previous normal build. The default production build still includes the models.
 
 The review build supports local film, manual annotation and authorized engine JSON. The optional CPU extractor uses the original models outside the review build and requires its own rights assessment. Removing the weights from a web directory does not relicense the application or establish commercial clearance for an integrated service. No paid license has been purchased.
+
+## Alternative inference builds
+
+The [MoveNet profiles and release checks](models.md) separate the pose estimator from the Studio package and provide an integrated Studio build without either Ultralytics model or ONNX Runtime. Record which profile is actually deployed. The application license, model terms and footage rights remain separate decisions.

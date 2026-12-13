@@ -58,5 +58,9 @@ class FilmHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    handler = partial(FilmHandler, directory="dist")
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", choices=["standard", "review", "movenet", "estimator"], default="standard")
+    profile = parser.parse_args().profile
+    handler = partial(FilmHandler, directory="dist" if profile == "standard" else "dist-" + profile)
     ThreadingHTTPServer(("127.0.0.1", 8080), handler).serve_forever()

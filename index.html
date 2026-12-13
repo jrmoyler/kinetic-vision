@@ -525,11 +525,14 @@
         place a position. Advance and repeat. Positions interpolate between
         marks. With Film tag selected, tap the footage to add a matching camera
         label. Use Arrow on the footage to draw coaching cues.
+        Correct ball replaces automatic positions between two taps up to 0.45 s apart.
+        Hollow circles show estimates between tags.
       </p>
       <div class="row">
         <select id="mode">
           <option>Film tag</option>
-          <option>Arrow</option></select
+          <option>Arrow</option>
+          <option>Correct ball</option></select
         ><button onclick="csv()">Tracks CSV</button
         ><button onclick="undo()">Undo</button
         ><button onclick="mark()">＋ Coaching note</button
@@ -558,8 +561,9 @@
         ><label><input type="checkbox" checked id="pose" /> Pose pass</label
         ><label
           ><input type="checkbox" checked id="arcs" /> Flight pass · 15
-          Hz</label
-        ><label><input type="checkbox" id="grid" /> Court overlay</label>
+          Hz</label>
+        <label><input type="checkbox" id="shotPriority" /> Prioritize jump shots during flight pass</label>
+        <label><input type="checkbox" id="grid" /> Court overlay</label>
         <label>Foot position from top (%) <input type="number" id="topBound" min="0" max="99" value="0" style="width:58px"></label>
         <label>to (%) <input type="number" id="bottomBound" min="1" max="100" value="100" style="width:58px"></label>
         <label>Scan rate <select id="scanRate"><option value="5">5 Hz</option><option value="10">10 Hz</option></select></label>
@@ -1294,7 +1298,9 @@
           "Court " +
           (q?.H ? q.source : "unmapped") +
           "   /   Ball " +
-          (flight
+          (b?.sources?.some(([u,s]) => s === "manual" && Math.abs(u-t)<.045)
+            ? "manual mark"
+            : flight
             ? "flight candidate"
             : obs
               ? "candidate"
@@ -1495,7 +1501,10 @@
         return;
       }
       snap();
-      if (!$("mode").selectedIndex)
+      if ($("mode").value === "Correct ball") {
+        correctBall(ps().find(p => p.team === 2), time(), ...start);
+        say("Ball marked on film. Advance up to 0.45 s and tap again to replace the segment.");
+      } else if (!$("mode").selectedIndex)
         place(
           sel().f,
           start.map((x) => x * 100),

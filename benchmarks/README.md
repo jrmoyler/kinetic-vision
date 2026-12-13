@@ -2,7 +2,31 @@
 
 December 12, 2026 · Baseline [18afa07](https://github.com/jrmoyler/kinetic-vision/commit/18afa074575d566df5619d664aec0963ee5e2594) with the low-camera correction in this branch. The original run used the merged browser tracker. Follow-up measurements use revised tracking with the same model weights. No single score combines these experiments.
 
-## Current results after tracking revisions
+## Latest measurements
+
+The reference for this revision is [441dab8](https://github.com/jrmoyler/kinetic-vision/tree/441dab858764fc606b5d6f0a15def087250f9669). Source-pixel tolerances remain 12 px for the ball and 24 px for players. A missing candidate counts as a miss. All film marks are approximate visual annotations.
+
+| Test | Previous | Current |
+|---|---:|---:|
+| [Development dribble](precision.md) | 5/9 | 9/9 |
+| [Dark dribble](dark_current.json) | 7/8 | 7/8 |
+| [Public pass](pass_current.json) | 10/12 | 10/12 |
+| [15 s edit](partial_predictions.json), visible ball marks | 13/18 | 13/18 |
+| [Partial player marks](partial.md) | 7/21 | 11/21 |
+| Clear player marks on the same sequence | 72/75 | 72/75 |
+| Slot changes across matched observations | 1/75 | 1/79 |
+| [Two fresh windows](reserved.md), matching source frames | 15/20 | 20/20 |
+| Fresh windows, all players (partial subset) | 48/67 (7/23) | 51/67 (8/23) |
+| Fresh windows, ball hits without flight | 0/15 | 0/15 |
+| [After disclosure](shot_results.json), ordinary flight vs priority shots | 0/15 | 10/15 |
+| Rendered demo, correct / wrong / absent at 5 Hz | 5 / 5 / 0 | 4 / 0 / 6 |
+| [Browser warm median](current_speed.json), 2 s at 5 Hz | 2.902 s | 2.624 s |
+
+**Scope.** The original dribble informed the detector update. The fresh windows were withheld until the primary detector was frozen. The new flight option was developed afterward and is off by default. Extra player proposals improved the original development sequence. On the fresh windows the gain occurred on corrected seeks, with no measurable benefit from additional proposals. The synthetic improvement in false positives cost one correct return. The current demo residuals were 1.65, 1.10, 0.86 and 5.63 stage px. The smoke test requires at least four returns within tolerance and fails on any wrong return. Timings vary with host load.
+
+Use the [profile guide](models.md) to reproduce standalone MoveNet inference, Studio import and the alternate Studio build. The following historical section records earlier detector and performance results. The optical reconstruction experiment remains unchanged.
+
+## Historical comparison through 441dab8
 
 Compare to [the initial PR revision](https://github.com/jrmoyler/kinetic-vision/tree/81746e9a6d6924a0964443643a715dbfc4612edd). The original results below remain available to reproduce the baseline. The independent 3D reconstruction and angle results are unchanged.
 

@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pose export · Local processing</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #050a18;
+        color: #f5f5f5;
+        font: 16px/1.55 system-ui;
+        margin: 0;
+      }
+      main {
+        max-width: 980px;
+        margin: auto;
+        padding: 6vh 5vw;
+      }
+      small,
+      label,
+      output {
+        font: 600 12px monospace;
+        letter-spacing: 0.08em;
+        color: #a3b7ce;
+      }
+      h1 {
+        font-size: clamp(32px, 6vw, 62px);
+        letter-spacing: -0.05em;
+        line-height: 1;
+        margin: 20px 0;
+      }
+      section {
+        border: 1px solid #29384d;
+        background: #0d1326;
+        border-radius: 14px;
+        padding: 20px;
+      }
+      input,
+      select,
+      button {
+        display: block;
+        border: 1px solid #35445d;
+        padding: 12px;
+        max-width: 100%;
+        border-radius: 6px;
+        background: #111827;
+        color: white;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button {
+        background: #00d9b5;
+        color: #051520;
+        border: none;
+      }
+      button:disabled {
+        opacity: 0.48;
+      }
+      button:last-child {
+        background: #dfb45b;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: end;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        background: #050a18;
+        margin: 18px 0;
+        border-radius: 8px;
+      }
+      progress {
+        width: 100%;
+        accent-color: #00d9b5;
+      }
+      a {
+        color: #00d9b5;
+      }
+      p {
+        color: #a3b7ce;
+      }
+      video {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>LOCAL PROCESSING &nbsp; / &nbsp; MOVENET MULTIPOSE</small>
+      <h1>Export player poses</h1>
+      <p>
+        Select a recording to estimate 17 landmarks per person. Video stays in
+        this browser. The JSON contains time-stamped detections without names,
+        identity assignments or generated positions.
+      </p>
+      <section>
+        <nav>
+          <label>VIDEO<input type="file" id="file" accept="video/*" /></label>
+          <label
+            >SAMPLES<select id="rate">
+              <option value="5">5 Hz</option>
+              <option value="10">10 Hz</option>
+            </select></label
+          >
+          <label
+            >INTERVAL<select id="length">
+              <option value="2">First 2 s</option>
+              <option value="10">First 10 s</option>
+              <option value="0">Full video</option>
+            </select></label
+          >
+          <button id="start" disabled>Analyze</button
+          ><button id="export" disabled>Save JSON</button>
+        </nav>
+        <video muted playsinline id="video"></video>
+        <canvas
+          id="preview"
+          width="640"
+          height="360"
+          aria-label="Preview of estimated joints"
+        ></canvas>
+        <progress max="1" value="0" id="progress"></progress
+        ><output id="status" aria-live="polite"
+          >Choose a video to begin.</output
+        >
+      </section>
+      <p>
+        Markers show image estimates above the display threshold. A missing
+        marker can mean low confidence or occlusion. Long clips require
+        additional memory. Keep exported pose data private.
+      </p>
+      <a href="MODEL-NOTICES.txt">Model and software notices</a>
+    </main>
+    <script src="movenet.min.js"></script>
+    <script>
+      const el = (id) => document.getElementById(id),
+        v = el("video"),
+        c = el("preview").getContext("2d", { willReadFrequently: true });
+      const tell = (text) => (el("status").textContent = text);
+      let busy = false,
+        stop = false,
+        result,
+        url;
+      function frame() {
+        const scale = Math.min(640 / v.videoWidth, 360 / v.videoHeight);
+        const w = v.videoWidth * scale,
+          h = v.videoHeight * scale;
+        c.fillStyle = "#727272";
+        c.fillRect(0, 0, 640, 360);
+        c.drawImage(v, (640 - w) / 2, (360 - h) / 2, w, h);
+      }
+      el("file").onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (url) URL.revokeObjectURL(url);
+        el("export").disabled = el("start").disabled = true;
+        result = null;
+        v.src = url = URL.createObjectURL(file);
+        tell("Loading video…");
+      };
+      v.onloadeddata = () => {
+        if (!busy && Number.isFinite(v.duration)) {
+          frame();
+          el("start").disabled = false;
+          tell("Ready to analyze.");
+        }
+      };
+      v.onerror = () => tell("Video could not be decoded.");
+      function seek(t) {
+        if (v.readyState >= 2 && v.currentTime === t) return Promise.resolve();
+        return new Promise((ok, fail) => {
+          const done = () => {
+            clearTimeout(timer);
+            v.onseeked = null;
+            ok();
+          };
+          const timer = setTimeout(() => {
+            v.onseeked = null;
+            fail(Error("Video seek timed out"));
+          }, 10000);
+          v.onseeked = done;
+          v.currentTime = t;
+        });
+      }
+      el("start").onclick = async () => {
+        if (busy) {
+          stop = true;
+          return;
+        }
+        busy = true;
+        stop = false;
+        for (const id of ["file", "rate", "length", "export"])
+          el(id).disabled = true;
+        el("start").textContent = "Stop";
+        el("progress").value = 0;
+        tell("Loading local model…");
+        const hz = +el("rate").value,
+          end = Math.min(+el("length").value || v.duration, v.duration);
+        result = {
+          extraction: 2,
+          model: "MoveNet MultiPose Lightning TFJS v1",
+          duration: v.duration,
+          hz,
+          frames: [],
+        };
+        let count = 0;
+        try {
+          await detectorPool.load(true);
+          for (let n = 0; n / hz < end && !stop; n++) {
+            const t = n / hz;
+            await seek(Math.min(t + 0.0001, (t + v.duration) / 2));
+            frame();
+            const boxes = await detectorPool.detect(
+              c.getImageData(0, 0, 640, 360).data,
+              true,
+            );
+            count += boxes.length;
+            result.frames.push({ t, boxes });
+            c.fillStyle = "#00ffd0";
+            for (const b of boxes)
+              for (const [x, y, score] of b.pose)
+                if (score >= 0.5) {
+                  c.beginPath();
+                  c.arc(x / 1.5, y / 1.5, 2, 0, 2 * Math.PI);
+                  c.fill();
+                }
+            el("progress").value = Math.min(1, (n + 1) / hz / end);
+            tell(result.frames.length + " frames · " + count + " detections");
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+          tell(
+            (stop ? "Stopped" : "Complete") +
+              " · " +
+              result.frames.length +
+              " frames · " +
+              count +
+              " detections",
+          );
+        } catch (e) {
+          tell("Analysis interrupted. " + e.message);
+        } finally {
+          busy = false;
+          el("start").textContent = "Analyze";
+          for (const id of ["file", "rate", "length"]) el(id).disabled = false;
+          el("export").disabled = !result.frames.length;
+        }
+      };
+      el("export").onclick = () => {
+        const a = document.createElement("a");
+        a.download = "poses.json";
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(result)], { type: "application/json" }),
+        );
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      };
+    </script>
+  </body>
+</html>

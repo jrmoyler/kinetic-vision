@@ -105,3 +105,13 @@ with p.expect_download() as exported:
  p.evaluate("exportJoints()")
 assert len(exported.value.path().read_text().splitlines())==18
 check("()=>{undo();return !sel().stereo && !sel().alternate}")
+
+# A correction must target the ball even when a player is selected.
+p.evaluate("view(4);v.pause();cal=null")
+p.select_option("#mode",label="Correct ball")
+before=p.evaluate("JSON.stringify(ps().find(q=>q.team===2))")
+p.locator("#ink").click(position={"x":50,"y":50})
+check("ps().find(q=>q.team===2).sources.some(s=>s[1]==='manual')")
+p.evaluate("undo()")
+assert p.evaluate("JSON.stringify(ps().find(q=>q.team===2))")==before
+print("Ball correction and undo passed")

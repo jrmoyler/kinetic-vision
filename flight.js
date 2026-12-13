@@ -127,6 +127,148 @@ const Flight = (() => {
     }
     return accepted.sort((a, b) => a[0] - b[0]);
   }
-  return { candidates, paths };
+  // Color and shape observations for near-vertical shots, including slow
+  // motion around the apex. No motion mask or initial ball position needed.
+  const rings = [4, 5, 6, 7, 8, 10, 12].map((radius) => {
+    function ring(r) {
+      return Array.from(
+        { length: 16 },
+        (_, j) =>
+          Math.round(Math.cos((j * Math.PI) / 8) * r) +
+          W * Math.round(Math.sin((j * Math.PI) / 8) * r),
+      );
+    }
+    return [
+      radius,
+      ring(radius * 0.45),
+      ring(radius * 0.8),
+      ring(radius * 1.38),
+    ];
+  });
+  function shotCandidates(px) {
+    const mask = new Float32Array(W * H),
+      support = [],
+      result = [];
+    for (let i = 0; i < mask.length; i++) {
+      const r = px[4 * i],
+        g = px[4 * i + 1],
+        b = px[4 * i + 2];
+      mask[i] = Math.max(
+        0,
+        Math.min(
+          1,
+          (Math.min(r, g) - b - 14) / 20,
+          (r - 125) / 40,
+          (55 - Math.abs(g - r)) / 28,
+        ),
+        Math.min(
+          1,
+          (r - g - 4) / 20,
+          (g - b + 4) / 16,
+          (r - 56) / 25,
+          (239 - r) / 26,
+        ),
+      );
+      if (mask[i] > 0.55 && i % 2 === 0) support.push(i);
+    }
+    for (const [radius, inner, edge, outer] of rings) {
+      const pad = Math.ceil(radius * 1.4);
+      for (const i of support) {
+        const x = i % W,
+          y = Math.floor(i / W);
+        if (x < pad || y < pad || x >= W - pad || y >= H - pad) continue;
+        let mass = 0;
+        for (const d of inner) mass += mask[i + d];
+        if (mass < 8) continue;
+        for (const d of edge) mass += mask[i + d];
+        if (mass < 16) continue;
+        for (const d of outer) mass -= 1.8 * mask[i + d];
+        if (mass > 12) result.push([x, y, radius, mass / 32]);
+      }
+    }
+    const keep = [];
+    for (const p of result.sort((a, b) => b[3] - a[3])) {
+      if (
+        keep.some(
+          (q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.max(p[2], q[2]),
+        )
+      )
+        continue;
+      keep.push(p);
+      if (keep.length >= 50) break;
+    }
+    return keep;
+  }
+  // Link actual discs with smooth image velocity. Allow partial arcs ending
+  // at the apex when the clip cuts or pauses. Never emit an extrapolation.
+  function shotPaths(frames, rate = 15) {
+    const found = [],
+      dt = 15 / rate;
+    let prev = [];
+    for (let i = 0; i < frames.length; i++) {
+      const next = [];
+      for (const p of frames[i]) {
+        let best = { path: [], value: 0 };
+        for (const state of prev) {
+          if (state.path.length >= Math.ceil(2 * rate)) continue;
+          const last = state.path.at(-1),
+            before = state.path.at(-2);
+          const dx = p[0] - last[1],
+            dy = p[1] - last[2];
+          if (!before && dy > -4 * dt) continue;
+          if (state.path.length <= 3 && (dy > -2 * dt || Math.abs(dx) > 9 * dt))
+            continue;
+          if (Math.abs(dx) > 20 * dt || Math.abs(dy) > 25 * dt) continue;
+          const v = before
+            ? Math.hypot(
+                dx - last[1] + before[1],
+                dy - last[2] + before[2] - dt * dt,
+              )
+            : 0;
+          if (v > 12 * dt || Math.abs(p[2] - last[3]) > 6) continue;
+          const value =
+            state.value - v * 0.037 - 0.035 * Math.abs(p[2] - last[3]);
+          if (value > best.value) best = { path: state.path, value };
+        }
+        const path = [...best.path, [i, ...p]].slice(-Math.ceil(2 * rate));
+        const value = best.value + p[3] - 0.23;
+        next.push({ path, value });
+        if (path.length > 1)
+          next.push({ path: [[i, ...p]], value: p[3] - 0.23 });
+        if (path.length < 8 || p[1] > H * 0.6) continue;
+        const apex = Math.min(...path.map((q) => q[2]));
+        if (
+          path[0][2] - path[6][2] < 24 * dt ||
+          Math.abs(path[0][1] - path[6][1]) > 18 * dt
+        )
+          continue;
+        if (
+          apex > H * 0.3 ||
+          path[0][2] - apex < H * 0.1 ||
+          value / path.length < 0.16
+        )
+          continue;
+        found.push({
+          path,
+          value:
+            value +
+            Math.min(5, (path[0][2] - apex) / 10) +
+            Math.min(2, (p[1] - apex) / 15),
+        });
+      }
+      prev = next;
+    }
+    const used = new Set(),
+      out = [];
+    for (const { path } of found.sort((a, b) => b.value - a.value)) {
+      if (path.some((q) => used.has(q[0]))) continue;
+      for (const [i, x, y] of path) {
+        used.add(i);
+        out.push([i, x, y]);
+      }
+    }
+    return out.sort((a, b) => a[0] - b[0]);
+  }
+  return { candidates, paths, shotCandidates, shotPaths };
 })();
 if (typeof module !== "undefined") module.exports = Flight;
