@@ -4,9 +4,16 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
-    "start": "python -m http.server 8080 --bind 127.0.0.1 --directory dist"
+    "build:estimator": "node build-model.mjs --standalone",
+    "build:movenet": "node build.mjs --movenet",
+    "build:review": "node build.mjs --review",
+    "start": "python serve.py",
+    "test": "npm run build && node --test *.test.mjs benchmarks/*.test.mjs && python -m unittest discover -s benchmarks -p \"*_test.py\""
   },
   "devDependencies": {
+    "@tensorflow/tfjs-backend-wasm": "4.22.0",
+    "@tensorflow/tfjs-converter": "4.22.0",
+    "@tensorflow/tfjs-core": "4.22.0",
     "esbuild": "0.25.4",
     "three": "0.175.0"
   },

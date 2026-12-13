@@ -1,0 +1,7 @@
+{
+  "chromium": "148.0.7778.97",
+  "frames": 10,
+  "raw_poses": 95,
+  "review_assigned_poses": 91,
+  "movenet_assigned_poses": 91
+}

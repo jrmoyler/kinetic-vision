@@ -12,12 +12,18 @@ function ray(camera, H, q) {
     x = q[0] / 960,
     y = q[1] / 540,
     w = g * x + h * y + 1;
-  if (Math.abs(w) < 1e-7) return;
-  const dir = sub(
-    [(a * x + b * y + c) / w, (d * x + e * y + f) / w, 0],
-    camera,
-  );
-  return dir.map((v) => v / Math.hypot(...dir));
+  // Keep the homogeneous direction. Dividing by w flips a ray above
+  // the horizon and loses horizontal rays for low sideline cameras.
+  // An upright court view has forward floor rays near the bottom centre.
+  const sign = Math.sign(0.5 * g + h + 1);
+  const dir = [
+    a * x + b * y + c - w * camera[0],
+    d * x + e * y + f - w * camera[1],
+    -w * camera[2],
+  ];
+  const length = Math.hypot(...dir);
+  if (!sign || !(length > 1e-9)) return;
+  return dir.map((v) => sign * v / length);
 }
 export function triangulate(a, b, H, G, p, q) {
   const u = ray(a, H, p),

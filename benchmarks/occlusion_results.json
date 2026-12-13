@@ -1,0 +1,134 @@
+{
+  "baseline": {
+    "short": {
+      "clips": 42,
+      "base": {
+        "sourceFrames": 7534,
+        "sampledBoxes": 22602,
+        "assigned": 22013,
+        "transitions": 21761,
+        "switches": 52
+      },
+      "gaps": [
+        {
+          "steps": 5,
+          "trials": 252,
+          "previouslyAssigned": 242,
+          "returned": 235,
+          "sameSlot": 230
+        },
+        {
+          "steps": 12,
+          "trials": 252,
+          "previouslyAssigned": 242,
+          "returned": 232,
+          "sameSlot": 203
+        }
+      ]
+    },
+    "long": [
+      {
+        "steps": 25,
+        "simultaneous": false,
+        "trials": 240,
+        "eligible": 232,
+        "returned": 224,
+        "sameSlot": 198,
+        "reusedDuringGap": 22
+      },
+      {
+        "steps": 25,
+        "simultaneous": true,
+        "trials": 240,
+        "eligible": 232,
+        "returned": 224,
+        "sameSlot": 175,
+        "reusedDuringGap": 7
+      },
+      {
+        "steps": 40,
+        "simultaneous": false,
+        "trials": 234,
+        "eligible": 230,
+        "returned": 216,
+        "sameSlot": 180,
+        "reusedDuringGap": 16
+      },
+      {
+        "steps": 40,
+        "simultaneous": true,
+        "trials": 234,
+        "eligible": 230,
+        "returned": 216,
+        "sameSlot": 148,
+        "reusedDuringGap": 6
+      }
+    ]
+  },
+  "revised": {
+    "short": {
+      "clips": 42,
+      "base": {
+        "sourceFrames": 7534,
+        "sampledBoxes": 22602,
+        "assigned": 22602,
+        "transitions": 22350,
+        "switches": 36
+      },
+      "gaps": [
+        {
+          "steps": 5,
+          "trials": 252,
+          "previouslyAssigned": 252,
+          "returned": 252,
+          "sameSlot": 250
+        },
+        {
+          "steps": 12,
+          "trials": 252,
+          "previouslyAssigned": 252,
+          "returned": 252,
+          "sameSlot": 247
+        }
+      ]
+    },
+    "long": [
+      {
+        "steps": 25,
+        "simultaneous": false,
+        "trials": 240,
+        "eligible": 240,
+        "returned": 240,
+        "sameSlot": 235,
+        "reusedDuringGap": 2
+      },
+      {
+        "steps": 25,
+        "simultaneous": true,
+        "trials": 240,
+        "eligible": 240,
+        "returned": 240,
+        "sameSlot": 189,
+        "reusedDuringGap": 0
+      },
+      {
+        "steps": 40,
+        "simultaneous": false,
+        "trials": 234,
+        "eligible": 234,
+        "returned": 234,
+        "sameSlot": 233,
+        "reusedDuringGap": 0
+      },
+      {
+        "steps": 40,
+        "simultaneous": true,
+        "trials": 234,
+        "eligible": 234,
+        "returned": 234,
+        "sameSlot": 170,
+        "reusedDuringGap": 0
+      }
+    ]
+  }
+}

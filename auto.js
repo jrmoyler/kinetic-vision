@@ -1,5 +1,4 @@
 let cal = null,
-  session,
   running = false,
   stop = false;
 const say = (s) => ($("msg").textContent = s);
@@ -79,7 +78,68 @@ initArena($("webgl"))
     $("gpu").textContent = "2D fallback • WebGL unavailable";
   });
 // Normalized image-to-floor transforms. Estimate current-to-previous motion on background features.
-function fit(src, dst, threshold, min = 8) {
+// Solve in stage pixels so horizontal and vertical errors have the same units.
+// Pan, roll and uniform zoom only need four parameters. Use a Cauchy-weighted
+// similarity when it explains the RANSAC inliers as well as the full warp.
+// This limits projective drift when the corners have little visual support.
+function stabilizeMotion(src, dst, inliers, H) {
+  const points = [];
+  for (let i = 0; i < src.length; i++) {
+    if (!inliers[i]) continue;
+    const [x, y] = src[i], [u, v] = dst[i], [a, b] = project(H, x, y);
+    points.push({
+      x: x * 640, y: y * 360, u: u * 640, v: v * 360,
+      projective: Math.hypot((u - a) * 640, (v - b) * 360), weight: 1,
+    });
+  }
+  let a, b, dx, dy;
+  for (let pass = 0; pass < 3; pass++) {
+    let mass = 0, x = 0, y = 0, u = 0, v = 0;
+    for (const p of points) {
+      mass += p.weight;
+      x += p.weight * p.x;
+      y += p.weight * p.y;
+      u += p.weight * p.u;
+      v += p.weight * p.v;
+    }
+    if (!(mass > 0)) return H;
+    x /= mass; y /= mass; u /= mass; v /= mass;
+    let spread = 0, dot = 0, cross = 0;
+    for (const p of points) {
+      const X = p.x - x, Y = p.y - y, U = p.u - u, V = p.v - v;
+      spread += p.weight * (X * X + Y * Y);
+      dot += p.weight * (X * U + Y * V);
+      cross += p.weight * (X * V - Y * U);
+    }
+    if (!(spread > 1e-6)) return H;
+    a = dot / spread;
+    b = cross / spread;
+    dx = u - a * x + b * y;
+    dy = v - b * x - a * y;
+    for (const p of points) {
+      p.error = Math.hypot(a * p.x - b * p.y + dx - p.u,
+                           b * p.x + a * p.y + dy - p.v);
+      p.weight = 1 / (1 + (p.error / 0.75) ** 2);
+    }
+  }
+  const median = key => points.map(p => p[key]).sort((i,j) => i-j)[points.length >> 1];
+  if (median("error") > 1.25 * median("projective") + 0.06) return H;
+  return [a, -b * 360 / 640, dx / 640, b * 640 / 360, a, dy / 360, 0, 0];
+}
+
+// Scoreboards and lower thirds stay nearly pixel-locked during a pan.
+// Keep all features for static views and when moving points lack a majority.
+function fitMotion(src, dst) {
+  const motion = src.map(([x, y], i) =>
+    Math.hypot((x - dst[i][0]) * 640, (y - dst[i][1]) * 360));
+  if (motion.filter(d => d > 0.18).length > src.length / 2) {
+    const keep = (_, i) => motion[i] >= 0.08 || (src[i][1] >= 0.25 && src[i][1] <= 0.75);
+    dst = dst.filter(keep);
+    src = src.filter(keep);
+  }
+  return fit(src, dst, 0.009, 12, true);
+}
+function fit(src, dst, threshold, min = 8, motion = false) {
   if (src.length < min) return null;
   let A = cv.matFromArray(src.length, 1, cv.CV_32FC2, src.flat()),
     B = cv.matFromArray(src.length, 1, cv.CV_32FC2, dst.flat()),
@@ -90,7 +150,8 @@ function fit(src, dst, threshold, min = 8) {
     let count = Array.from(mask.data).reduce((a, b) => a + b, 0);
     if (H.empty() || count < min || count / src.length < 0.44) return null;
     if (min === 12 && !Motion.distributed(src.filter((_,i) => mask.data[i]))) return null;
-    return { H: Array.from(H.data64F).slice(0, 8), count };
+    const warp = Array.from(H.data64F).slice(0, 8);
+    return { H: motion ? stabilizeMotion(src, dst, mask.data, warp) : warp, count };
   } finally {
     A.delete();
     B.delete();
@@ -177,7 +238,7 @@ function align(old, frame, prev) {
         src.push([x / 640, y / 360]);
         dst.push([pts.data32F[i * 2] / 640, pts.data32F[i * 2 + 1] / 360]);
       }
-    let m = fit(src, dst, 0.009, 12);
+    let m = fitMotion(src, dst);
     if (!m) return null;
     let corners = [
       [0, 0],
@@ -414,7 +475,9 @@ function record(p, b, t) {
 }
 function associate(tracks, boxes, t, M) {
   let people = boxes
-    .filter((b) => !b.ball && b.h > 0.095)
+    // Distant players can shrink below the usual height cutoff. Only
+    // strong detections can enter that band, including on reappearance.
+    .filter((b) => !b.ball && b.h > (b.score >= .65 ? .07 : .095))
     .sort((a, b) => b.score - a.score)
     .slice(0, 18);
   for (let p of tracks)
@@ -449,6 +512,11 @@ function associate(tracks, boxes, t, M) {
           light = b.lum > 82,
           teamPenalty = light !== (p.team === 0) ? 0.17 : 0;
         if (!a && b.score < .24) return 3;
+        // At capacity a distant spectator can consume a full roster slot.
+        // For image detections, prefer a larger foreground subject to a
+        // guessed shirt team when allocating an empty slot.
+        if (!a && people.length > tracks.length && b.shades)
+          return .48 + teamPenalty * .2 - .21*b.score - .55*Math.min(b.h,.4) - .12*b.y;
         if (!a) return 0.48 + teamPenalty * 1.6 - 0.21 * b.score - 0.26 * b.h;
         let dt = t - a.t,
           look = difference(b.hist,p.hist),
@@ -479,6 +547,9 @@ function associate(tracks, boxes, t, M) {
         let delta =
           a.xy && b.xy ? Math.hypot(a.xy[0] - b.xy[0], a.xy[1] - b.xy[1]) : 0;
         return (
+          // Preserve a short, well-localized continuation when a shirt sample
+          // exists. Limit the bonus so contradictory appearance can still win.
+          (p.hist && dt <= .32 && dist < .055 ? -.10 : 0) +
           Math.min(0.49, dist / (0.21 + dt * 0.32)) +
           .37 * look + .16 * hue + (b.score < .24 ? .16 : 0) +
           (dt <= .42 ? Motion.mismatch(a,b) : 0) +
@@ -491,6 +562,19 @@ function associate(tracks, boxes, t, M) {
       })
       .concat(tracks.map(() => (p.prev?.t != null ? 0.68 : 0.59))),
   );
+  // A stale track's extrapolated position may land exactly on another
+  // athlete. Prefer a convincing live continuation at that detection,
+  // without penalizing returns elsewhere or reserving a box outright.
+  const ages = tracks.map(p => p.prev ? t - p.prev.t : Infinity);
+  for (let j = 0; j < people.length; j++) {
+    let freshest = Infinity;
+    for (let i = 0; i < tracks.length; i++)
+      if (cost[i][j] < .25) freshest = Math.min(freshest, ages[i]);
+    if (freshest >= .32) continue;
+    for (let i = 0; i < tracks.length; i++)
+      if (Number.isFinite(ages[i]) && ages[i] > freshest + .08)
+        cost[i][j] += .2;
+  }
   match(cost).forEach((j, i) => {
     let b = people[j],
       p = tracks[i],
@@ -514,140 +598,334 @@ function associate(tracks, boxes, t, M) {
     record(p, b, t);
   });
 }
-// Multi-scale color contrast on circular support. Reject warm flooring, thin skin regions and static rims.
-const chroma = new Float32Array(640 * 360);
-function ballShapes(px) {
-  for (let i = 0; i < chroma.length; i++) {
-    let r = px[4 * i],
-      g = px[4 * i + 1],
-      b = px[4 * i + 2];
-    chroma[i] = clamp(
-      (Math.min((r - g) * 1.15, r - b) - Math.max(0, r - 139) * 0.75 - 28) / 23,
-      0,
-      1,
+// Multi-scale radial response for warm orange and yellow balls. Preserve local
+// peaks within each cell rather than one global winner per scale.
+const ballRings = [3, 4, 5, 6, 7, 8, 10, 12, 15].map((R) => {
+  const ring = (r, n) =>
+    Int32Array.from(
+      { length: n },
+      (_, i) =>
+        Math.round(r * Math.cos((i * 2 * Math.PI) / n)) +
+        640 * Math.round(r * Math.sin((i * 2 * Math.PI) / n)),
     );
+  return {
+    R,
+    core: ring(0.42 * R, 8),
+    edge: ring(0.74 * R, 12),
+    outer: ring(1.36 * R, 16),
+  };
+});
+const support = new Int32Array(640 * 360);
+const chroma = new Float32Array(640 * 360);
+const leather = new Float32Array(640 * 360);
+function ballShapes(px) {
+  let out = [],
+    count = 0;
+  for (let n = 0; n < chroma.length; n++) {
+    const r = px[4 * n],
+      g = px[4 * n + 1],
+      b = px[4 * n + 2];
+    const orange = Math.min(
+      (r - g - 18) / 22,
+      (r - b - 20) / 22,
+      (g - b + 15) / 18,
+      Math.min((250 - r) / 20, Math.max((224 - r) / 39, (r - g - 63) / 30)),
+    );
+    const yellow = Math.min(
+      (Math.min(r, g) - b - 9) / 22,
+      (40 - Math.abs(r - g)) / 17,
+      (r - 114) / 45,
+    );
+    // A dark warm ball against a light wood court can have the same
+    // chromaticity as its background. Keep a second, luminance-aware mask.
+    leather[n] = Math.max(0, Math.min(1, (r-52)/30, (184-r)/40,
+      (r-g-12)/18, (g-b-3)/12, (g-.29*r)/18));
+    chroma[n] = Math.min(1, Math.max(0, orange, yellow));
+    if (Math.max(chroma[n],leather[n]) >= 0.25) support[count++] = n;
   }
-  let out = [];
-  for (let R of [4, 6, 8, 10, 12]) {
-    let d = Math.round(R * 1.4),
-      e = Math.round(R * 0.99),
-      s = Math.round(R * 0.43),
-      a = [d, -d, d * 640, -d * 640, e * 641, -e * 641, e * 639, -e * 639],
-      best = 0,
-      pos;
-    for (let y = 18; y < 342; y++)
-      for (let x = 18; x < 622; x++) {
-        let n = y * 640 + x;
-        if (chroma[n] < 0.6 || (x < 104 && y < 95)) continue;
-        let score = 0;
-        for (let j = -s; j <= s; j++)
-          for (let i = -s; i <= s; i++)
-            score += chroma[n + j * 640 + i] / (2 * s + 1) ** 2;
-        if (score < 0.65) continue;
-        for (let i of a) score -= 0.144 * chroma[n + i];
-        if (score > best) {
-          best = score;
-          pos = n;
+  for (const { R, core, edge, outer } of ballRings) {
+    const pad = Math.ceil(R * 1.4);
+    const best = new Map(),
+      cell = 2 * R;
+    for (let n = 0; n < count; n++) {
+      const i = support[n],
+        x = i % 640,
+        y = (i / 640) | 0;
+      if (x < pad || y < pad || x >= 640 - pad || y >= 360 - pad) continue;
+      let disc = 0;
+      if (leather[i] > .35) {
+        let coreMass=0;
+        for (const d of core) coreMass+=leather[i+d];
+        if (coreMass>4) {
+          let ringMass=0, open=0, bright=0;
+          for(const d of edge) ringMass+=leather[i+d];
+          for(const d of outer) {
+            open += 1-leather[i+d];
+            if(px[4*(i+d)+1] > px[4*i+1]+65) bright++;
+          }
+          if (bright>=5 && open>=11 && ringMass>5)
+            disc = (coreMass+ringMass)/20 * open/16;
         }
       }
-    if (best > 0.72)
+      let p = 0,
+        q = 0,
+        z = 0;
+      for (let j = 0; j < core.length; j++) p += chroma[i + core[j]];
+      if (!disc && p < 2.5) continue;
+      for (let j = 0; j < edge.length; j++) q += chroma[i + edge[j]];
+      if (!disc && q < 1.5) continue;
+      for (let j = 0; j < outer.length; j++) z += chroma[i + outer[j]];
+      const score = Math.max(disc, (p + q) / 20 - (1.16 * z) / 16);
+      if (score < 0.18) continue;
+      const k = Math.floor(x / cell) + 640 * Math.floor(y / cell);
+      if (!best.has(k) || best.get(k).score < score)
+        best.set(k, { x, y, R, score, disc });
+    }
+    for (const b of [...best.values()]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 35))
       out.push({
-        x: (pos % 640) / 640,
-        y: Math.floor(pos / 640) / 360,
+        ...b,
+        x: b.x / 640,
+        y: b.y / 360,
         h: (2 * R) / 360,
         w: (2 * R) / 640,
-        score: best,
         shape: true,
         ball: true,
-        R,
       });
   }
   return out;
 }
 // Keep two observations in the current camera frame, including across missed samples.
-function predictBall(history,t,M){
- if(M){
-  const [a,b,c,d,e,f,g,h]=M
-  const inv=[e-f*h,c*h-b,b*f-c*e,f*g-d,a-c*g,c*d-a*f,d*h-e*g,b*g-a*h].map(x=>x/(a*e-b*d))
-  for(const q of history){
-   const pos=project(inv,q.x,q.y)
-   if(!pos.every(Number.isFinite)){history.length=0;return null}
-   ;[q.x,q.y]=pos
+function predictBall(history, t, M) {
+  if (M) {
+    const [a, b, c, d, e, f, g, h] = M;
+    const inv = [
+      e - f * h,
+      c * h - b,
+      b * f - c * e,
+      f * g - d,
+      a - c * g,
+      c * d - a * f,
+      d * h - e * g,
+      b * g - a * h,
+    ].map((x) => x / (a * e - b * d));
+    for (const q of history) {
+      const pos = project(inv, q.x, q.y);
+      if (!pos.every(Number.isFinite)) {
+        history.length = 0;
+        return null;
+      }
+      [q.x, q.y] = pos;
+    }
   }
- }
- const last=history.at(-1), prior=history.at(-2)
- if(!last||t-last.t>.52)return null
- const gap=prior?last.t-prior.t:0
- const gain=gap>0&&gap<.45?Math.min(1,(t-last.t)/gap)*.65:0
- return ['x','y'].map(k=>last[k]+gain*(last[k]-(prior||last)[k]))
+  const last = history.at(-1),
+    prior = history.at(-2);
+  if (!last || t - last.t > 0.52) return null;
+  const gap = prior ? last.t - prior.t : 0;
+  const gain =
+    gap > 0 && gap < 0.45 ? Math.min(1, (t - last.t) / gap) * 0.65 : 0;
+  return ["x", "y"].map((k) => last[k] + gain * (last[k] - (prior || last)[k]));
 }
-function chooseBall(p,boxes,t,px,M){
- const prediction=predictBall(p.history??=[],t,M)
-
-  let neural = boxes.filter(
+// Retain a single previous image for motion contrast. The sequence stores
+// only shortlisted numeric observations and path scores, never video frames.
+const ballStates = new WeakMap();
+const ballPixels = new WeakMap();
+function ballDistance(a, b) {
+  return Math.hypot((a.x - b.x) * 640, (a.y - b.y) * 360);
+}
+function chooseBall(p, boxes, t, px, M) {
+  const prevPixels = ballPixels.get(p);
+  ballPixels.set(p, px);
+  let moving = 0;
+  if (prevPixels)
+    for (let n = 0; n < px.length; n += 68)
+      if (Math.abs(prevPixels[n] - px[n]) > 12) moving++;
+  const people = boxes.filter((b) => !b.ball && b.h > 0.09);
+  const neural = boxes.filter(
     (b) =>
       b.ball &&
       b.h > 0.009 &&
       b.h < 0.14 &&
-      b.w / b.h > 0.21 &&
-      b.w / b.h < 1.1,
+      b.w / b.h > 0.28 &&
+      b.w / b.h < 1.05,
   );
-  let candidates = neural.concat(ballShapes(px)),
-    a = p.f.at(-1),
-
-    dt = a ? t - a[0] : 10;
-  for (let b of candidates) {
-    let o = (Math.round(b.y * 359) * 640 + Math.round(b.x * 639)) * 4;
-    let red = px[o] - px[o + 2],
-      warm = px[o] - px[o + 1],
-      near = boxes.some(
-        (q) =>
-          !q.ball &&
-          Math.abs(q.x - b.x) < q.w * 1.3 &&
-          b.y < q.y + 0.04 &&
-          b.y > q.y - q.h * 1.3,
+  const candidates = ballShapes(px);
+  const expected = people.map((b) => b.h * 360 * 0.061).sort((a, b) => a - b)[
+    Math.floor(0.65 * people.length)
+  ];
+  for (const q of neural)
+    candidates.push({
+      x: q.x,
+      y: q.y,
+      score: q.score,
+      R: Math.sqrt(q.w * q.h * 640 * 360) / 2,
+      xy: q.xy,
+    });
+  for (const b of candidates) {
+    let best = 0,
+      head = 0;
+    for (const q of people) {
+      const d = Math.hypot((b.x - q.x) * 640, (b.y - q.y + q.h * 0.46) * 360);
+      const ratio = b.R / (q.h * 360);
+      const scale = Math.min(ratio / 0.06, 0.08 / ratio, 1);
+      best = Math.max(
+        best,
+        scale *
+          Math.min(1, (0.68 * q.h * 360) / d) *
+          Math.min(1, (q.h * 360) / 55),
       );
-    let distance = prediction
-      ? Math.hypot(b.x - prediction[0], (b.y - prediction[1]) * .6)
-      : 1;
-    if (b.shape) {
-      let backed = neural.some((q) => Math.hypot(q.x - b.x, q.y - b.y) < 0.035);
-      if (dt < 0.51 && distance > 0.23) continue;
+      const nose = q.pose?.[0];
       if (
-        !backed &&
-        !(
-          (b.R >= 8 && b.score > 0.87 && near) ||
-          (b.R >= 6 && distance < 0.14 && b.score > 0.74)
-        )
+        nose?.[2] > 0.5
+          ? Math.hypot(nose[0] / 1.5 - b.x * 640, nose[1] / 1.5 - b.y * 360) <
+            q.h * 360 * 0.105
+          : Math.abs(b.x - q.x) < q.w * 0.27 &&
+            Math.abs(b.y - q.y + q.h * 0.89) < q.h * 0.12
       )
-        continue;
-      b.rank =
-        b.score + 0.008 * b.R + (backed ? 0.32 : 0) - Math.min(distance, 0.28);
-    } else {
-      if (
-        b.w / b.h < 0.34 ||
-        warm < 29 ||
-        red < 29 ||
-        (dt < 0.51 && distance > 0.23)
-      )
-        continue;
-      b.rank = b.score + (near ? 0.12 : 0) - Math.min(distance, 0.28);
+        head = 1;
     }
+    const hand = Motion.nearHand(b, people);
+    const match = neural.find((q) => ballDistance(b, q) < b.R * 1.5);
+    const cx = Math.min(639, Math.round(640 * b.x)),
+      cy = Math.min(359, Math.round(360 * b.y));
+    const idx = 4 * (cy * 640 + cx);
+    const red = px[idx],
+      green = px[idx + 1],
+      blue = px[idx + 2];
+    b.warm = red - green;
+    const material = Math.min(
+      1.5,
+      Math.max(0, (red * 0.73 - green) / 22),
+      Math.max(0, (green - blue + 9) / 24),
+    );
+    const lime = Math.max(
+      0,
+      Math.min(
+        1,
+        (35 - Math.abs(red - green)) / 18,
+        (Math.min(red, green) - blue - 13) / 22,
+      ),
+    );
+    let change = 0;
+    if (prevPixels && moving > 45) {
+      const step = Math.round(0.65 * b.R);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (
+            cx + dx * step < 0 ||
+            cx + dx * step >= 640 ||
+            cy + dy * step < 0 ||
+            cy + dy * step >= 360
+          )
+            continue;
+          const j = idx + 4 * step * (dy * 640 + dx);
+          change +=
+            Math.min(
+              1,
+              (Math.abs(px[j] - prevPixels[j]) +
+                Math.abs(px[j + 1] - prevPixels[j + 1]) +
+                Math.abs(px[j + 2] - prevPixels[j + 2])) /
+                120,
+            ) / 9;
+        }
+    } else change = 0.45;
+    // Match perspective to the observed roster, reducing small graphics and broad floor patches.
+    const oversize = b.R > 8 && best < 0.35 ? 0.48 : 0;
+    const sizeBonus = Math.min(0.2, Math.max(0, (b.R - 4) * 0.07));
+    const strong = match?.score || 0;
+
+    // Extra evidence for saturated orange where the two other masks do not fire.
+    const colorEvidence = b.shape && !b.disc && !lime ?
+      Math.min(0.35, Math.max(0, (b.warm - 85) / 120)) : 0;
+    b.rank = colorEvidence + (b.disc ? Math.max(0,b.disc-.68)*2 : 0) +
+      (b.shape ? b.score + strong : 1.5 * b.score + 0.3) +
+      best * 0.39 +
+      Number(hand) * 0.08 -
+      head * 0.44 +
+      material * 0.42 +
+      sizeBonus +
+      lime * 0.39 -
+      oversize -
+      (expected && b.R < expected * 0.8 ? 0.41 : 0) -
+      (best < 0.15 ? 0.43 : 0) +
+      Math.min(0.3, (change - 0.35) * 1.45);
   }
-  for (const b of candidates) if (b.rank && Motion.nearHand(b, boxes)) b.rank += .12;
-  let best = candidates
-    .filter((b) => b.rank > 0.31)
-    .sort((a, b) => b.rank - a.rank)[0];
-  if (best) {
-    if (best.shape && p.transform) {
-      let q = project(p.transform, best.x, best.y);
-      if (q[0] >= 0 && q[0] <= 94 && q[1] >= 0 && q[1] <= 50) best.xy = q;
+  candidates.sort((a, b) => b.rank - a.rank);
+  const shortlist = [];
+  for (const b of candidates) {
+    if (b.rank < 0.67 || shortlist.length >= 12) break;
+    if (shortlist.some((q) => ballDistance(q, b) < Math.max(b.R, q.R)))
+      continue;
+    if (b.shape && p.transform) {
+      const q = project(p.transform, b.x, b.y);
+      if (q[0] >= 0 && q[0] <= 94 && q[1] >= 0 && q[1] <= 50) b.xy = q;
     }
-    p.history.push({t, x: best.x, y: best.y});
-    if (p.history.length > 2) p.history.shift();
-    record(p, best, t);
-    p.sources.push([t, best.shape ? "color + context" : "detector"]);
+    shortlist.push(b);
   }
+  // Dynamic programming over real candidates plus a null state. Each branch
+  // predicts from its last two observations in the current camera coordinates.
+  // Discard alternatives ending at the same candidate. No coordinates are
+  // generated for a gap, even when its trajectory is predictable.
+  const prev = ballStates.get(p) ?? [{ value: 0 }];
+  for (const node of prev) {
+    const history = node.history?.map((q) => ({ ...q })) || [];
+    node.next = predictBall(history, t, M);
+    node.current = history;
+  }
+  // Use the middle of a full shortlist as a clutter estimate. Raise the
+  // cost of choosing an ambiguous observation over a gap in crowded frames.
+  const cost = Math.max(1.42, Math.min(1.9, (shortlist[5]?.rank || 0) + 0.26));
+  const next = [];
+  for (const b of [...shortlist, null]) {
+    let value = -Infinity,
+      parent;
+    for (const a of prev) {
+      let v = a.value;
+      if (b) {
+        v += b.rank - cost;
+        if (a.next) {
+          const delta = ballDistance(b, { x: a.next[0], y: a.next[1] });
+          // A null state advances the clock but supplies no new observation.
+          const sigma = 12 + 125 * (t - a.current.at(-1).t);
+          const size = Math.abs(Math.log(a.radius / b.R));
+          // Penalize jumps between similarly sized objects of different
+          // colors, allowing small shifts from shading and compression.
+          v +=
+            0.3 -
+            1.2 * Math.min(1, delta / (sigma * 5)) -
+            0.25 * Math.min(1, Math.max(0, Math.abs(a.warm - b.warm) - 15) / 50) -
+            0.32 * Math.min(1, size * 1.6);
+        } else v -= 0.14;
+      }
+      if (v > value) {
+        value = v;
+        parent = a;
+      }
+    }
+    const history = b
+      ? [parent.current.at(-1), { t, x: b.x, y: b.y }].filter(Boolean)
+      : parent.current;
+    next.push({ b, t, parent, value, history, warm: b?.warm ?? parent.warm, radius: b?.R || parent.radius });
+  }
+  ballStates.set(p, next);
+}
+function finishBall(p) {
+  const paths = ballStates.get(p);
+  if (!paths) return;
+  const result = [];
+  for (
+    let node = paths.sort((a, b) => b.value - a.value)[0];
+    node;
+    node = node.parent
+  )
+    if (node.b) result.push(node);
+  for (const { b, t } of result.reverse()) {
+    record(p, b, t);
+    p.sources.push([t, b.shape ? "color + context" : "detector"]);
+  }
+  ballStates.delete(p);
+  ballPixels.delete(p);
 }
 function swapIDs() {
   v.pause();
@@ -670,50 +948,95 @@ function swapIDs() {
   delete a.views; delete b.views;
   say("Identities swapped from " + fmt(time()));
 }
-let poser;
 const buf = document.createElement("canvas");
 buf.width = buf.height = 640;
-async function infer(px, model, isPose) {
-  let N = 640 * 640,
-    T = new Float32Array(N * 3);
-  for (let i = 0; i < N; i++)
-    for (let j = 0; j < 3; j++) T[i + N * j] = px[i * 4 + j] / 255;
-  let r = await model.run({
-      [model.inputNames[0]]: new ort.Tensor("float32", T, [1, 3, 640, 640]),
-    }),
-    D = r[model.outputNames[0]].data,
-    B = [];
-  for (let i = 0; i < 8400; i++) {
-    let score = D[4 * 8400 + i],
-      ball = !isPose && D[36 * 8400 + i] > 0.066 && D[36 * 8400 + i] > score;
-    if (!ball && score < (isPose ? .14 : .24)) continue;
-    let x = D[i],
-      y = D[8400 + i],
-      W = D[16800 + i],
-      H = D[25200 + i],
-      u = x / 640,
-      v = (y + H * (ball ? 0 : 0.5) - 140) / 360;
-    if (u < 0 || u > 1 || v < 0 || v > 1 || (!ball && H < 34)) continue;
-    let b = {
-      x: u,
-      y: v,
-      w: W / 640,
-      h: H / 360,
-      ball,
-      score: ball ? D[36 * 8400 + i] : score,
-    };
-    if (isPose)
-      b.pose = Array.from({ length: 17 }, (_, k) => {
-        let q = (5 + 3 * k) * 8400 + i;
-        return [
-          Math.round(D[q] * 1.5),
-          Math.round((D[q + 8400] - 140) * 1.5),
-          +D[q + 16800].toFixed(3),
-        ];
-      });
-    B.push(b);
+// Keep corroborated pre-NMS peaks separate from normal detections. Nearby
+// network outputs are correlated. Their count is a support gate, not certainty.
+function partialPool(boxes, top, bottom, H) {
+  const pool = [];
+  for (const b of boxes.filter(b => !b.ball && b.h > .1 && b.score >= .04 &&
+      b.y >= top && b.y <= bottom).sort((a,b) => b.score-a.score)) {
+    const peak = pool.find(q => Math.abs(q.x-b.x) < .1*(q.w+b.w) &&
+      Math.abs(q.y-b.y) < .05*(q.h+b.h));
+    if (peak) peak.votes++;
+    else if (pool.length < 48) {
+      if (H && b.h < .155) {
+        const [x,y] = project(H,b.x,b.y);
+        if (!(x >= -1 && x <= 95 && y >= -1 && y <= 51)) continue;
+      }
+      const {x,y,h,w,score} = b;
+      pool.push({x,y,h,w,score,votes:1});
+    }
   }
-  return B;
+  return pool.filter(q => q.votes >= 2);
+}
+
+// Search near a short track gap. Only a measured box can supply a film
+// position. Never train appearance, infer joints or fit cameras from it.
+function recoverPartial(tracks, frames) {
+  const dist = (a,b) => Math.hypot((a.x-b.x)*640,(a.y-b.y)*360);
+  const index = new Map(frames.map(({t},i) => [t,i]));
+  const used = frames.map(() => []);
+  const rows = tracks.map(p => p.f.map(([t,x,y]) => {
+    const point = {t,x:x/100,y:y/100};
+    used[index.get(t)].push(point);
+    return point;
+  }));
+  // Reconsider a weak, abrupt jump against nearby detector evidence.
+  // Never move a mapped sample. Discard the displaced box's pose.
+  for (const [i,p] of tracks.entries()) {
+    for (let j=1; j<rows[i].length; j++) {
+      const a=rows[i][j-1], b=rows[i][j], k=index.get(b.t);
+      const row=p.f[j];
+      if (b.t-a.t>.32 || row[3]>.4 || dist(a,b)<15 || p.k.some(r=>r[0]===b.t)) continue;
+      const better = frames[k].cand.filter(q =>
+        q.votes >= 2 && q.score >= .1 && dist(q,a)<.6*dist(a,b) &&
+        dist(q,a)<17 && dist(q,b)<32 && used[k].every(r=>r===b || dist(q,r)>12))
+        .sort((u,v)=>dist(u,a)-dist(v,a))[0];
+      if (!better) continue;
+      b.x=better.x;
+      b.y=better.y;
+      p.f[j]=[b.t,b.x*100,b.y*100,+better.score.toFixed(3),"partial"];
+      p.joints=p.joints.filter(r=>r[0]!==b.t);
+    }
+  }
+  let added = 0;
+  tracks.forEach((p,i) => {
+    const hist = rows[i];
+    for (let j=0; j<hist.length; j++) {
+      const start = hist[j], end = hist[j+1], prior = hist[j-1];
+      const gap = end ? end.t-start.t : Infinity;
+      const bounded = gap <= .81;
+      // Beyond an endpoint, require two recent anchors and a nearby player.
+      if (!bounded && (!prior || start.t-prior.t > .32)) continue;
+      let last = start;
+      const proposed = [];
+      for (let k=index.get(start.t)+1; k<frames.length; k++) {
+        const {t,cand} = frames[k], dt = t-start.t;
+        if (dt >= gap || dt > (bounded ? .8 : .41)) break;
+        const u = dt/gap;
+        const center = bounded ? {
+          x:start.x*(1-u)+end.x*u, y:start.y*(1-u)+end.y*u
+        } : last;
+        const b = cand.filter(q => dist(q,center) < (bounded ? 30 : 17) && (q.score >= .07 || (bounded && gap >= .59)) &&
+          used[k].every(r => dist(q,r) > (bounded ? 8 : 12)))
+          .sort((a,b) => dist(a,center)-dist(b,center))[0];
+        if (!b || (!bounded && !used[k].some(r => dist(r,b) < .4*b.h*360))) continue;
+        proposed.push({t,b,k});
+        last = b;
+      }
+      // Require adjacent image support for less reliable clusters.
+      for (const {t,b,k} of proposed) {
+        if ((b.score < .07 || b.votes < 3) && !proposed.some(q =>
+          Math.abs(q.k-k)===1 && dist(q.b,b)<34 && Math.abs(q.b.h-b.h)<.1)) continue;
+        p.f.push([t,b.x*100,b.y*100,+b.score.toFixed(3),"partial"]);
+        used[k].push(b);
+        added++;
+      }
+    }
+    p.f.sort((a,b) => a[0]-b[0]);
+  });
+  return added;
 }
 function suppress(B) {
   let boxes = [];
@@ -732,11 +1055,18 @@ function suppress(B) {
   }
   return boxes;
 }
+// MP4 presentation timestamps are discrete. A floating point seek at a frame
+// boundary can round to the previous frame. Leave reported sample times intact.
+function decodeTime(t, duration) {
+  return Math.min(t + .0001, Math.max(t, duration - .000001));
+}
 async function scan(extraction = null) {
   if (running) {
     stop = true;
     return;
   }
+  if (!extraction && typeof detectorPool === "undefined")
+    return say("Review build. Import engine JSON or mark positions manually.");
   if (data.real) return say("Open real footage first.");
   if (!v.videoWidth) return say("Wait for the film to load.");
   const top = $("topBound").valueAsNumber / 100, bottom = $("bottomBound").valueAsNumber / 100;
@@ -744,6 +1074,7 @@ async function scan(extraction = null) {
   v.pause();
   running = true;
   stop = false;
+  $("scan").disabled = false;
   $("scan").textContent = "Stop scan";
   let old = data,
     gray = null,
@@ -754,15 +1085,7 @@ async function scan(extraction = null) {
     if (!cv.Mat) throw Error("Motion engine is loading. Retry in a moment.");
     if (!extraction) {
       say("Loading local detector…");
-      ort.env.wasm.numThreads = 1;
-      if (!session)
-        session = await ort.InferenceSession.create("yolov8n.onnx", {
-          executionProviders: ["wasm"],
-        });
-      if (pose && !poser)
-        poser = await ort.InferenceSession.create("pose.onnx", {
-          executionProviders: ["wasm"],
-        });
+      await detectorPool.load(pose);
     }
     a.muted = true;
     a.src = v.currentSrc;
@@ -790,7 +1113,8 @@ async function scan(extraction = null) {
         .filter((a) => a.t >= begin - 0.12)
         .sort((a, b) => a.t - b.t),
       previousT = begin - 0.12;
-    const rate = +$("scanRate").value;
+    const partialFrames = [];
+    const rate = extraction?.hz > 0 ? extraction.hz : +$("scanRate").value;
     for (let i = 0; !stop && old === data; i++) {
       let f = extraction?.frames[i],
         t = f ? f.t : begin + i / rate;
@@ -798,7 +1122,7 @@ async function scan(extraction = null) {
       await new Promise((ok, no) => {
         a.onseeked = ok;
         a.onerror = no;
-        a.currentTime = t;
+        a.currentTime = decodeTime(t, a.duration);
       });
       let c = buf.getContext("2d", { willReadFrequently: true }),
         s = 640 / Math.max(a.videoWidth, (a.videoHeight * 16) / 9),
@@ -826,7 +1150,7 @@ async function scan(extraction = null) {
               await new Promise((ok, no) => {
                 a.onseeked = ok;
                 a.onerror = no;
-                a.currentTime = from + ((t - from) * j) / 6;
+                a.currentTime = decodeTime(from + ((t - from) * j) / 6, a.duration);
               });
               c.drawImage(a, (640 - w) / 2, (640 - h) / 2, w, h);
               let rgba = cv.matFromImageData(c.getImageData(0, 140, 640, 360));
@@ -875,9 +1199,9 @@ async function scan(extraction = null) {
       let B;
       if (f) B = f.boxes;
       else {
-        let pixels = c.getImageData(0, 0, 640, 640).data;
-        B = await infer(pixels, session, false);
-        if (pose) B.push(...(await infer(pixels, poser, true)));
+        B = await detectorPool.detect(px, pose);
+        partialFrames.push({t, cand: partialPool(B, top, bottom, H)});
+        B = B.filter(b => !b.secondary);
       }
       let boxes = suppress(B).filter((b) => {
         if (!b.ball && (b.y < top || b.y > bottom)) return false;
@@ -911,7 +1235,9 @@ async function scan(extraction = null) {
     if (old !== data || !n) return;
     let count = tracks.slice(0, 10).reduce((s, p) => s + p.f.length, 0);
     if (!count) return say("No people detected. Try a clearer segment.");
+    finishBall(tracks[10]);
     if (pan) refineCamera(camera, tracks);
+    if (partialFrames.length) count += recoverPartial(tracks.slice(0, 10), partialFrames);
     let ball = tracks[10];
     let isolated = new Set(
       ball.f
@@ -927,7 +1253,7 @@ async function scan(extraction = null) {
     for (let key of ["f", "k", "sources"])
       ball[key] = (ball[key] || []).filter((q) => !isolated.has(q[0]));
     if (!stop && $("arcs").checked) {
-      const path = await airborne(a, begin, end, old);
+      const path = await airborne(a, begin, extraction ? Math.min(end, camera.at(-1).t + 1/rate) : end, old);
       if (data !== old) return;
       addFlight(ball, path);
     }
@@ -968,7 +1294,8 @@ async function scan(extraction = null) {
     a.removeAttribute("src");
     a.load();
     running = false;
-    $("scan").textContent = "Auto track";
+    $("scan").disabled = typeof detectorPool === "undefined";
+    $("scan").textContent = $("scan").disabled ? "Models excluded" : "Auto track";
   }
 }
 $("pro").onchange = async (e) => {
@@ -986,10 +1313,11 @@ $("pro").onchange = async (e) => {
 // Keep only small candidate lists and three frames. Airborne samples stay in image space.
 async function airborne(a, start, end, project) {
   const rate = 15,
+    shots = $("shotPriority").checked ? [] : null,
     frames = [[]],
     canvas = document.createElement("canvas");
-  // Lock the detector clock to the film origin, independent of decoder seek offsets.
-  start = Math.ceil(start * rate - 1e-6) / rate;
+  // Align priority shots with the scan clock. Legacy flight uses film time zero.
+  if (!shots) start = Math.ceil(start * rate - 1e-6) / rate;
   canvas.width = 512;
   canvas.height = 288;
   const g = canvas.getContext("2d", { willReadFrequently: true }),
@@ -1001,26 +1329,46 @@ async function airborne(a, start, end, project) {
     await new Promise((yes, no) => {
       a.onseeked = yes;
       a.onerror = no;
-      a.currentTime = start + i / rate;
+      a.currentTime = decodeTime(start + i / rate, a.duration);
     });
     g.drawImage(a, (512 - w) / 2, (288 - h) / 2, w, h);
     const next = g.getImageData(0, 0, 512, 288).data;
+    if (shots) shots.push(Flight.shotCandidates(next));
     if (before) frames.push(Flight.candidates(before, mid, next));
     before = mid;
     mid = next;
     if (i % 6 === 0)
       say("Checking flight paths • " + fmt(a.currentTime) + " / " + fmt(end));
   }
-  return Flight.paths(frames).map(([i, x, y]) => [
+  const preferred = shots ? Flight.shotPaths(shots, rate) : [];
+  const used = new Set(preferred.map(row => row[0]));
+  const combined = preferred.concat(Flight.paths(frames).filter(([i]) => !used.has(i)));
+  return combined.map(([i, x, y]) => [
     start + i / rate,
     (100 * x) / 512,
     (100 * y) / 288,
+    used.has(i),
   ]);
+}
+// The display interpolates only. Never serialize inferred positions as samples.
+function correctBall(ball, t, x, y) {
+  const marks = (ball.sources || []).filter(q => q[1] === "manual" && Math.abs(t-q[0]) <= .45);
+  const lo = Math.min(t, ...marks.map(q => q[0]).filter(u => u < t).slice(-1));
+  const hi = Math.max(t, ...marks.map(q => q[0]).filter(u => u > t).slice(0,1));
+  const keep = ([u]) => Math.abs(t-u) >= .001 && (u <= lo || u >= hi);
+  for (const key of ["f", "sources", "k"]) ball[key] = (ball[key] || []).filter(keep);
+  ball.f.push([t, x*100, y*100]);
+  ball.sources.push([t, "manual"]);
+  for (const key of ["f","sources"]) ball[key].sort((a,b) => a[0]-b[0]);
 }
 function addFlight(ball, points) {
   if (!points.length) return;
-  for (const [t, x, y] of points) {
-    if (ball.f.some((q) => Math.abs(q[0] - t) < 0.032)) continue;
+  for (const [t, x, y, preferred] of points) {
+    const near = ([u]) => Math.abs(u-t) < .032;
+    if (ball.f.some(near)) {
+      if (!preferred || ball.sources.some(q => near(q) && q[1] === "manual")) continue;
+      for (const key of ["f","sources","k"]) ball[key] = (ball[key] || []).filter(q => !near(q));
+    }
     ball.f.push([t, x, y]);
     ball.sources.push([t, "flight"]);
   }

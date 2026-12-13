@@ -10,7 +10,7 @@ truth=json.load(open('projection.json'))
 candidates=p.evaluate("ps().at(-1).f")
 residuals=[((9.6*(x-truth[round(t*25)][-1][0]))**2+(5.4*(y-truth[round(t*25)][-1][1]))**2)**.5 for t,x,y,*rest in candidates]
 print("Ball center errors in pixels on generated clip",residuals)
-assert len(residuals)>=3 and sum(d<12 for d in residuals)>=3
+assert len(residuals)>=4 and all(d<=12 for d in residuals)
 p.evaluate("view(1);jump(.4)")
 p.wait_for_timeout(900)
 p.locator('#orbit').screenshot(path='Smoke.png')

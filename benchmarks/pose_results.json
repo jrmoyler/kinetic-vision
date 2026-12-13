@@ -1,0 +1,458 @@
+{
+  "01/HighKnees": {
+    "lags_120Hz": [
+      -12,
+      -119
+    ],
+    "baseline": {
+      "frames": 360,
+      "poses": 359,
+      "joint_error_mm": {
+        "count": 4130,
+        "possible": 4320,
+        "mean": 103.156,
+        "p90": 221.236
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 358,
+          "possible": 360,
+          "mean": 18.703,
+          "p90": 26.335
+        },
+        "right_elbow": {
+          "count": 266,
+          "possible": 360,
+          "mean": 13.419,
+          "p90": 22.378
+        },
+        "left_knee": {
+          "count": 340,
+          "possible": 360,
+          "mean": 15.351,
+          "p90": 39.173
+        },
+        "right_knee": {
+          "count": 320,
+          "possible": 360,
+          "mean": 16.988,
+          "p90": 29.781
+        }
+      }
+    },
+    "left_wrist_masked": {
+      "frames": 120,
+      "poses": 120,
+      "joint_error_mm": {
+        "count": 1255,
+        "possible": 1440,
+        "mean": 105.784,
+        "p90": 231.009
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 82,
+          "possible": 120,
+          "mean": 13.522,
+          "p90": 22.278
+        },
+        "left_knee": {
+          "count": 115,
+          "possible": 120,
+          "mean": 14.988,
+          "p90": 39.398
+        },
+        "right_knee": {
+          "count": 112,
+          "possible": 120,
+          "mean": 17.663,
+          "p90": 28.884
+        }
+      }
+    },
+    "primary_masked": {
+      "frames": 120,
+      "poses": 0,
+      "joint_error_mm": {
+        "count": 0,
+        "possible": 1440,
+        "mean": null,
+        "p90": null
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "left_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        }
+      }
+    }
+  },
+  "01/JumpingJacks": {
+    "lags_120Hz": [
+      -70,
+      8
+    ],
+    "baseline": {
+      "frames": 360,
+      "poses": 357,
+      "joint_error_mm": {
+        "count": 3876,
+        "possible": 4320,
+        "mean": 70.977,
+        "p90": 102.496
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 343,
+          "possible": 360,
+          "mean": 24.741,
+          "p90": 36.469
+        },
+        "right_elbow": {
+          "count": 154,
+          "possible": 360,
+          "mean": 25.527,
+          "p90": 31.824
+        },
+        "left_knee": {
+          "count": 351,
+          "possible": 360,
+          "mean": 10.124,
+          "p90": 17.528
+        },
+        "right_knee": {
+          "count": 347,
+          "possible": 360,
+          "mean": 10.547,
+          "p90": 16.615
+        }
+      }
+    },
+    "left_wrist_masked": {
+      "frames": 120,
+      "poses": 119,
+      "joint_error_mm": {
+        "count": 1190,
+        "possible": 1440,
+        "mean": 72.237,
+        "p90": 104.827
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 59,
+          "possible": 120,
+          "mean": 25.817,
+          "p90": 31.846
+        },
+        "left_knee": {
+          "count": 115,
+          "possible": 120,
+          "mean": 10.6,
+          "p90": 18.244
+        },
+        "right_knee": {
+          "count": 114,
+          "possible": 120,
+          "mean": 11.341,
+          "p90": 18.405
+        }
+      }
+    },
+    "primary_masked": {
+      "frames": 120,
+      "poses": 0,
+      "joint_error_mm": {
+        "count": 0,
+        "possible": 1440,
+        "mean": null,
+        "p90": null
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "left_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        }
+      }
+    }
+  },
+  "02/HighKnees": {
+    "lags_120Hz": [
+      10,
+      155
+    ],
+    "baseline": {
+      "frames": 360,
+      "poses": 360,
+      "joint_error_mm": {
+        "count": 4145,
+        "possible": 4320,
+        "mean": 64.955,
+        "p90": 98.16
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 360,
+          "possible": 360,
+          "mean": 10.443,
+          "p90": 19.266
+        },
+        "right_elbow": {
+          "count": 209,
+          "possible": 360,
+          "mean": 5.269,
+          "p90": 11.138
+        },
+        "left_knee": {
+          "count": 360,
+          "possible": 360,
+          "mean": 14.187,
+          "p90": 31.034
+        },
+        "right_knee": {
+          "count": 360,
+          "possible": 360,
+          "mean": 13.219,
+          "p90": 24.21
+        }
+      }
+    },
+    "left_wrist_masked": {
+      "frames": 120,
+      "poses": 120,
+      "joint_error_mm": {
+        "count": 1260,
+        "possible": 1440,
+        "mean": 65.841,
+        "p90": 101.698
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 72,
+          "possible": 120,
+          "mean": 5.515,
+          "p90": 11.646
+        },
+        "left_knee": {
+          "count": 120,
+          "possible": 120,
+          "mean": 14.438,
+          "p90": 31.635
+        },
+        "right_knee": {
+          "count": 120,
+          "possible": 120,
+          "mean": 13.609,
+          "p90": 24.173
+        }
+      }
+    },
+    "primary_masked": {
+      "frames": 120,
+      "poses": 0,
+      "joint_error_mm": {
+        "count": 0,
+        "possible": 1440,
+        "mean": null,
+        "p90": null
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "left_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        }
+      }
+    }
+  },
+  "03/JumpingJacks": {
+    "lags_120Hz": [
+      47,
+      -60
+    ],
+    "baseline": {
+      "frames": 360,
+      "poses": 346,
+      "joint_error_mm": {
+        "count": 3566,
+        "possible": 4320,
+        "mean": 73.576,
+        "p90": 117.929
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 304,
+          "possible": 360,
+          "mean": 11.49,
+          "p90": 18.231
+        },
+        "right_elbow": {
+          "count": 48,
+          "possible": 360,
+          "mean": 13.376,
+          "p90": 20.32
+        },
+        "left_knee": {
+          "count": 346,
+          "possible": 360,
+          "mean": 7.687,
+          "p90": 11.294
+        },
+        "right_knee": {
+          "count": 346,
+          "possible": 360,
+          "mean": 6.791,
+          "p90": 11.565
+        }
+      }
+    },
+    "left_wrist_masked": {
+      "frames": 120,
+      "poses": 116,
+      "joint_error_mm": {
+        "count": 1099,
+        "possible": 1440,
+        "mean": 72.424,
+        "p90": 113.702
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 17,
+          "possible": 120,
+          "mean": 16.173,
+          "p90": 21.527
+        },
+        "left_knee": {
+          "count": 116,
+          "possible": 120,
+          "mean": 7.596,
+          "p90": 11.32
+        },
+        "right_knee": {
+          "count": 116,
+          "possible": 120,
+          "mean": 7.079,
+          "p90": 11.892
+        }
+      }
+    },
+    "primary_masked": {
+      "frames": 120,
+      "poses": 0,
+      "joint_error_mm": {
+        "count": 0,
+        "possible": 1440,
+        "mean": null,
+        "p90": null
+      },
+      "angle_error_deg": {
+        "left_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_elbow": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "left_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        },
+        "right_knee": {
+          "count": 0,
+          "possible": 120,
+          "mean": null,
+          "p90": null
+        }
+      }
+    }
+  }
+}

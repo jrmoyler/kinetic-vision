@@ -1,0 +1,31 @@
+{
+  "chromium": "148.0.7778.97",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "threads_per_model": 3,
+  "parallel_models": true,
+  "isolated": true,
+  "source": "sideline.mp4",
+  "seconds": 2,
+  "samples": 10,
+  "pose": true,
+  "flight": true,
+  "priority": true,
+  "pan": false,
+  "sha256": {
+    "sideline.mp4": "e665b40592d0c5517f0b269839283d5f68f60a17e25d0ba37239f292e688ebd7",
+    "pose.onnx": "67eac09a096453b385673f6fb12d74524122ed7652bc158f57ea4ee9b26a530f",
+    "yolov8n.onnx": "505648ada344cd9f3f31e51d49c489c070819bc96cc758258a8fd51488e00579"
+  },
+  "cold_ms": 7230.3,
+  "warm_ms": [
+    5034.0,
+    4664.9,
+    4924.1,
+    4731.0,
+    4837.3
+  ],
+  "median_warm_ms": 4837.3,
+  "warm_samples_per_second": 2.067,
+  "warm_video_seconds_per_second": 0.413
+}
