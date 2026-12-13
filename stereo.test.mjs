@@ -89,3 +89,14 @@ assert.equal(
   combineViews([track(a, [0]), track(b, [2]), track(c, [5])]).length,
   0,
 );
+
+// Two upright cameras at 4 ft face perpendicular directions. With a horizon
+// at mid-frame, a point on or above that line still has a forward viewing ray.
+const lowA = [0, 0, 4], lowB = [10, -10, 4];
+const lowH = [0, 0, -8, -8, 0, 4, 0, -2];
+const lowG = [8, -20, 6, 0, 20, -18, 0, -2];
+for (const z of [2, 4, 6]) {
+  const sample = [480, 540 * (0.5 + (4 - z) / 10), 0.9];
+  const point = triangulate(lowA, lowB, lowH, lowG, sample, sample);
+  assert.ok(point && Math.hypot(point[0] - 10, point[1], point[2] - z) < 1e-8);
+}

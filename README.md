@@ -1,5 +1,7 @@
 # Kinetic Vision 2.1
 
+See the [independent accuracy report](benchmarks/README.md), [commercial licensing review](benchmarks/LICENSES.md) and [Director coaching guide](DIRECTOR.md).
+
 Basketball film review in the browser, built for Kinetic Edge. The demo pairs a Three.js sideline reconstruction with 501 frames of licensed SkillCorner tracking from Barcelona vs Gran Canaria on May 3, 2026. Both views use the same clock. The sideline video is synthetic and includes extrapolated positions. Private recordings are not bundled.
 
 ## Run

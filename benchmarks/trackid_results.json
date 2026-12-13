@@ -1,0 +1,26 @@
+{
+  "clips": 42,
+  "base": {
+    "sourceFrames": 7534,
+    "sampledBoxes": 22602,
+    "assigned": 22013,
+    "transitions": 21761,
+    "switches": 52
+  },
+  "gaps": [
+    {
+      "steps": 5,
+      "trials": 252,
+      "previouslyAssigned": 242,
+      "returned": 235,
+      "sameSlot": 230
+    },
+    {
+      "steps": 12,
+      "trials": 252,
+      "previouslyAssigned": 242,
+      "returned": 232,
+      "sameSlot": 203
+    }
+  ]
+}

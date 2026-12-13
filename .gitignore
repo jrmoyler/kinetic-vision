@@ -12,3 +12,10 @@ samples.js
 play.mp4
 *.mov
 private/
+# Keep external benchmark archives and private videos local.
+02_markerbased_data*
+03_markerless_data*
+TrackID3x3/
+opendata-basketball/
+*.mp4
+*.webm

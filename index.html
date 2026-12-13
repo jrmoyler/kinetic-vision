@@ -398,6 +398,19 @@
       inset: 0;
       opacity: 0;
     }
+    #program {background:#08141d;cursor:crosshair;object-fit:contain}
+    #program:fullscreen {height:100vh}
+    #director summary {cursor:pointer;font:bold 15px Arial}
+    #dFields, #dRoster, #dStatus {margin:14px 0}
+    #dStatus {color:#99cabb;line-height:1.45}
+    #dFields label {display:grid;gap:5px}
+    #dFields input[type=number] {width:92px}
+    #dRoster {display:grid;grid-template-columns:repeat(auto-fit,minmax(172px,1fr));gap:8px}
+    #dRoster label {display:flex;align-items:center;gap:6px}
+    #dRoster input[type=text] {width:105px}
+    #dRoster label:has(:checked) {color:#44ffbf}
+    #dChapters button {max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #director .bar {flex-wrap:wrap}
   </style>
   <header>
     <i></i>
@@ -427,8 +440,32 @@
     <div class="row" id="shots"></div>
     <nav id="tabs">
       <button>Replay</button><button>Skycam</button><button>Player stats</button
-      ><button>Heat maps</button><button>Studio</button>
+      ><button>Heat maps</button><button>Studio</button><button>Director</button>
     </nav>
+    <section id="director" hidden>
+      <div class="panel">
+        <div class="bar"><h3>Play breakdown</h3><div class="row">
+          <button id="dPlay">Play</button><button id="dFreeze">Tactical pause</button>
+          <label><input type="checkbox" id="dAudio"> Source audio</label><button id="dRecord">Record video</button><button onclick="full('program')">Full screen</button>
+        </div></div>
+        <canvas width="1440" height="540" id="program" aria-label="Coaching presentation"></canvas>
+        <div class="bar"><div class="row" id="dChapters"></div><button class="primary" id="dAdd">New cue here</button></div>
+      </div>
+      <div id="dStatus" role="status"></div>
+      <details class="panel pad" open>
+        <summary>Edit coaching cue</summary>
+        <div class="row" id="dFields"></div>
+        <div id="dRoster"></div>
+        <div class="row">
+          <label>Tap film to <select id="dTool"><option>Draw route</option><option>Place hoop</option><option>Set zoom centre</option></select></label>
+          <select id="dSlot" aria-label="Route origin"></select>
+          <button id="dClear">Clear drawings</button><button id="dHit">Mark score now</button>
+          <button id="dHold">Pause here</button><button id="dReset">Remove pause</button>
+          <button id="dDelete">Delete cue</button><button onclick="undo()">Undo</button>
+        </div>
+        <p>Edits save to project JSON. Scores, clock, phases and player names are coach annotations. Dashed highlights indicate estimates. Use Studio to track players and calibrate the map first.</p>
+      </details>
+    </section>
     <section id="air" class="panel" hidden>
       <div class="bar">
         <select id="angle">
@@ -762,6 +799,7 @@
       }
       if (data.auto) $("status").textContent = "Auto • review IDs";
       if (tab === 2 || tab === 3) stats();
+      if (tab === 5) window.kineticDirector?.refresh();
     }
     function view(i) {
       tab = i;
@@ -770,7 +808,9 @@
       );
       $("air").hidden = i !== 1;
       $("editor").hidden = i !== 4;
-      $("views").hidden = [2, 3].includes(i);
+      $("views").hidden = [2, 3, 5].includes(i);
+      $("director").hidden = i !== 5;
+      window.kineticDirector?.view(i);
       $("analytics").hidden = ![2, 3].includes(i);
       if (i === 2 || i === 3) stats();
     }
@@ -1335,6 +1375,7 @@
       $("seek").value = t / dur();
       map(t);
       if (tab === 1) sky(t);
+      if (tab === 5) window.kineticDirector?.paint(t);
     }
     let last = "";
     function tick() {
@@ -1540,6 +1581,7 @@
         !(d.fps > 0)
       )
         throw Error("Invalid project");
+      window.kineticDirector?.validate(d);
       data = d;
       historyList = [];
       cal = null;
@@ -1624,4 +1666,8 @@
   <script src="opencv.js"></script>
   <script src="flight.js"></script>
   <script src="auto.js"></script>
+  <script src="director-film.js"></script>
+  <script src="director-map.js"></script>
+  <script src="director-cards.js"></script>
+  <script src="director.js"></script>
 </html>

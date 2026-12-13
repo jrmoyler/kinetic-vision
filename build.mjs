@@ -47,6 +47,7 @@ for (let asset of [
   "sport.ttf",
   "flight.js",
   "auto.js",
+  "director-film.js", "director-map.js", "director-cards.js", "director.js",
   "sideline.mp4",
   "acb.mp4",
   "opencv.js",
